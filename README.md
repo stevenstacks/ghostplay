@@ -61,6 +61,7 @@ You can change the game folders on the **Settings** page. The other settings are
 | `extraGames` | Games outside the watch folders: a list of `{ "name": "...", "folder": "..." }`. |
 | `ignoreExe` | Program names to skip (uninstallers, setup tools). Regular expression. |
 | `launchExe` | Pick the program for the Play button: `{ "Game name": "C:\\path\\to\\game.exe" }`. |
+| `launchArgs` | Extra arguments for the Play button: `{ "Game name": "-fullscreen" }`. |
 | `coverAppIds` | Pick the Steam app ID for covers and details when the automatic match is wrong: `{ "Game name": "883710" }`. |
 | `manualHours` | Hours you played before you installed GhostPlay: `{ "Game name": 12 }`. |
 | `steamLanguage` | Language for game descriptions, for example `english`. |
@@ -72,7 +73,11 @@ GhostPlay reads `config.json` again at every check, so changes work within a min
 
 Every 60 seconds GhostPlay checks which programs run from your game folders. A game that runs starts a session, and the session ends when the game closes. A sleep, a shutdown or **Quit** also ends the session.
 
-GhostPlay gets covers, artwork and game details from the public Steam store. It finds the Steam app ID in the game folder (`steam_appid.txt` and similar files) or by a search for the folder name.
+GhostPlay gets covers, artwork and game details from the public Steam store. It finds the Steam app ID in the game folder (`steam_appid.txt`) or by a search for the folder name. It uses a search result only when its name is close to the folder name.
+
+For a game that is not on Steam, GhostPlay gets the box art and description from Wikipedia, and the developer, publisher, release date, genres and review score from Wikidata. No account or API key is needed.
+
+**Emulators:** when the emulator is inside the game folder, play time counts like for any other game. For Cemu (Wii U), the Play button starts the game directly (`Cemu.exe -g <game>`). For other emulators, set `launchExe` and `launchArgs`.
 
 ## Your data
 
@@ -126,3 +131,4 @@ The **Build** workflow in GitHub Actions makes the Windows and macOS installers.
 - Icons: [Lucide](https://lucide.dev) (ISC license, `ui/app/LICENSE-lucide.txt`)
 - Font: [Creepster](https://fonts.google.com/specimen/Creepster) by Sideshow (SIL Open Font License, `ui/app/LICENSE-Creepster-OFL.txt`)
 - Game covers, artwork and details come from the Steam store and belong to their owners.
+- For games not on Steam: descriptions from [Wikipedia](https://www.wikipedia.org) (CC BY-SA 4.0) and details from [Wikidata](https://www.wikidata.org) (CC0).
