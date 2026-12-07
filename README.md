@@ -41,11 +41,11 @@ When you close the window, GhostPlay keeps running in the tray, so play time sti
 
 ### Updates
 
-From version 0.3.0, GhostPlay tells you when a new version is out. Select **Download & Install Now**, or **Remind Me Later** to be asked again the next day. To turn the check off, clear **Check for updates automatically** in **Settings**.
+From version 0.3.1, GhostPlay tells you when a new version is out. Select **Download & Install Now**, or **Remind Me Later** to be asked again the next day. To turn the check off, clear **Check for updates automatically** in **Settings**.
 
 - GhostPlay asks GitHub for the newest release 10 seconds after it starts and every 6 hours. It sends no personal data.
 - Each update is signed. GhostPlay installs it only when the signature matches the public key built into the app.
-- Version 0.2.x has no updater: download 0.3.0 once by hand.
+- Version 0.2.x has no updater: download 0.3.1 once by hand.
 
 The list of changes is on [ghostplay.eaiku.com](https://ghostplay.eaiku.com/#updates) (source: `docs/updates.json`).
 
