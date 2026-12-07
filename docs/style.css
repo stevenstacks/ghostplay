@@ -62,29 +62,43 @@ code { background: var(--panel2); border: 1px solid var(--line); border-radius: 
 footer { margin: 64px 0 0; padding: 28px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; text-align: center; }
 footer p { margin: 4px 0; }
 
-/* Navbar: stays at the top; links scroll smoothly to the sections */
-.topnav { position: sticky; top: 0; z-index: 50; background: rgba(13,15,19,.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-.topnav .in { max-width: 1040px; margin: 0 auto; padding: 0 24px; height: 60px; display: flex; align-items: center; gap: 20px; }
-.topnav .logo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; flex: none; }
+/* Navbar (like the portfolio): seamless at the top of the page; after a scroll it turns into
+   frosted glass (semi-transparent background, blur, soft shadow). nav.js sets .scrolled. */
+.topnav { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: transparent; border-bottom: 1px solid transparent;
+          transition: background-color .3s, box-shadow .3s, border-color .3s, backdrop-filter .3s; }
+.topnav.scrolled { background: rgba(13,15,19,.55); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
+                   border-bottom-color: rgba(255,255,255,.06); box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+.topnav .in { max-width: 1140px; margin: 0 auto; padding: 0 24px; height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+              transition: height .3s; }
+.topnav.scrolled .in { height: 62px; }
+.topnav .side { flex: 1 1 0; display: flex; align-items: center; }
+.topnav .side.end { justify-content: flex-end; }
+.topnav .logo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 .topnav .logo img { display: block; }
-.topnav .links { display: flex; gap: 4px; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+/* The links sit in a soft pill at the top; the pill fades away when the whole bar is glass. */
+.topnav .links { display: flex; gap: 2px; padding: 5px; border-radius: 999px; background: rgba(23,27,34,.55); border: 1px solid var(--line);
+                 overflow-x: auto; scrollbar-width: none; transition: background-color .3s, border-color .3s; }
+.topnav.scrolled .links { background: transparent; border-color: transparent; }
 .topnav .links::-webkit-scrollbar { display: none; }
-.topnav .links a { color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600; padding: 7px 12px; border-radius: 8px; white-space: nowrap; transition: color .15s, background .15s; }
-.topnav .links a:hover { color: var(--text); background: var(--panel); }
+.topnav .links a { color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600; padding: 7px 16px; border-radius: 999px; white-space: nowrap;
+                   transition: color .15s, background-color .15s; }
+.topnav .links a:hover { color: var(--text); background: rgba(255,255,255,.06); }
 .topnav .links a.on { color: var(--accent); }
-.topnav .gh { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; color: var(--text); text-decoration: none; font-size: 14px; font-weight: 600;
-              border: 1px solid var(--line); background: var(--panel); flex: none; transition: border-color .15s, color .15s; }
-.topnav .gh:hover { border-color: var(--accent); color: var(--accent); }
+.topnav .gh { display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 999px; color: var(--text); text-decoration: none; font-size: 14px; font-weight: 600;
+              border: 1px solid rgba(255,255,255,.18); transition: border-color .2s, color .2s, transform .2s; }
+.topnav .gh:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-2px); }
 .topnav .gh svg { width: 18px; height: 18px; }
-section[id] { scroll-margin-top: 76px; }
-@media (max-width: 720px) {
-  .topnav .in { gap: 10px; padding: 0 14px; }
-  .topnav .logo .word { display: none; }
+section[id] { scroll-margin-top: 80px; }
+header, .page-head { padding-top: 120px !important; }
+@media (max-width: 820px) {
+  .topnav .in { gap: 10px; padding: 0 14px; height: 64px; }
+  .topnav .side { flex: none; }
+  .topnav .logo .word { width: 92px; height: auto; }
   .topnav .gh span { display: none; }
-  .topnav .gh { padding: 7px; }
-  .topnav .links a { padding: 7px 8px; font-size: 13px; }
+  .topnav .gh { padding: 8px; }
+  .topnav .links a { padding: 6px 10px; font-size: 13px; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .topnav, .topnav * { transition: none !important; } }
 
 /* What's new page */
 .page-head { padding: 56px 0 8px; text-align: center; background: radial-gradient(ellipse 60% 70% at 50% 0%, rgba(142,224,90,.12), transparent 70%); }
