@@ -28,7 +28,7 @@ GhostPlay is a small desktop app for Windows and macOS, made with [Tauri](https:
 
 ## Install
 
-1. Open the [Releases](https://github.com/stevenstacks/ghostplay/releases) page.
+1. Open [ghostplay.eaiku.com](https://ghostplay.eaiku.com), or the [Releases](https://github.com/stevenstacks/ghostplay/releases) page.
 2. Download the file for your system:
    - Windows 10 or 11: `GhostPlay_x.y.z_x64_en-US.msi` or `GhostPlay_x.y.z_x64-setup.exe`
    - macOS: `GhostPlay_x.y.z_universal.dmg`
@@ -115,7 +115,7 @@ The **Build** workflow in GitHub Actions makes the Windows and macOS installers.
 | `ui/` | The app page (HTML, CSS, JavaScript) and its fonts and logos |
 | `src-tauri/` | The app: tracker, Steam lookup and data files (Rust), icons, Tauri config |
 | `brand/` | Source logos and icons, and `make_logos.py` that makes the sidebar logos |
-| `docs/` | Screenshot for this README |
+| `docs/` | The download page at [ghostplay.eaiku.com](https://ghostplay.eaiku.com) (GitHub Pages), and the screenshot for this README |
 | `legacy/` | The first version: a PowerShell tracker with a local web server, for Windows only (tag `v0.1-powershell`). It still works, but the app replaces it. |
 | `.github/workflows/` | The Build workflow |
 
