@@ -14,7 +14,8 @@ fn agent() -> &'static ureq::Agent {
     AGENT.get_or_init(|| {
         ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(30))
-            .user_agent(concat!("GhostPlay/", env!("CARGO_PKG_VERSION")))
+            // Wikimedia asks for a contact URL in the user agent.
+            .user_agent(concat!("GhostPlay/", env!("CARGO_PKG_VERSION"), " (https://github.com/stevenstacks/ghostplay)"))
             .build()
     })
 }
@@ -27,7 +28,7 @@ fn get_text(url: &str, cookie: Option<&str>) -> Option<String> {
     req.call().ok()?.into_string().ok()
 }
 
-fn get_bytes(url: &str) -> Option<Vec<u8>> {
+pub fn get_bytes(url: &str) -> Option<Vec<u8>> {
     let resp = agent().get(url).call().ok()?;
     let mut buf = vec![];
     resp.into_reader().take(20_000_000).read_to_end(&mut buf).ok()?;
@@ -61,11 +62,49 @@ fn app_id_from_files(folder: &Path) -> Option<String> {
     None
 }
 
-fn search_once(term: &str) -> Option<String> {
+pub fn get_json(url: &str) -> Option<Value> {
+    serde_json::from_str(&get_text(url, None)?).ok()
+}
+
+/// Words of a game name: lower case, letters and digits only, without "the", "a" and "™".
+fn name_words(s: &str) -> Vec<String> {
+    let lower = s.to_lowercase();
+    let mut words: Vec<String> = vec![];
+    for w in lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && *w != "the" && *w != "a") {
+        if !words.iter().any(|x| x == w) {
+            words.push(w.to_string());
+        }
+    }
+    words
+}
+
+/// How close two game names are, from 0 to 1 (shared words / all words).
+pub fn name_score(a: &str, b: &str) -> f64 {
+    let (wa, wb) = (name_words(a), name_words(b));
+    if wa.is_empty() || wb.is_empty() {
+        return 0.0;
+    }
+    let shared = wa.iter().filter(|w| wb.contains(w)).count() as f64;
+    let all = (wa.len() + wb.len()) as f64 - shared;
+    shared / all
+}
+
+/// The best Steam search result for a name. A result counts only if its name is close to the
+/// folder name, so a game that is not on Steam does not get the cover of another game.
+fn search_once(name: &str, term: &str) -> Option<String> {
     let url = format!("https://store.steampowered.com/api/storesearch/?term={}&cc=us&l=english", urlencoding::encode(term));
-    let v: Value = serde_json::from_str(&get_text(&url, None)?).ok()?;
-    let id = &v["items"][0]["id"];
-    id.as_u64().map(|n| n.to_string()).or_else(|| id.as_str().map(String::from))
+    let v = get_json(&url)?;
+    let mut best: Option<(f64, String)> = None;
+    for item in v["items"].as_array().into_iter().flatten() {
+        let score = name_score(name, item["name"].as_str().unwrap_or(""));
+        let id = item["id"].as_u64().map(|n| n.to_string()).or_else(|| item["id"].as_str().map(String::from));
+        if let Some(id) = id {
+            if score >= 0.6 && best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+                best = Some((score, id));
+            }
+        }
+    }
+    best.map(|(_, id)| id)
 }
 
 /// Folder names often differ from store names ("MIO - Memories in Orbit" vs "MIO: Memories in Orbit").
@@ -79,7 +118,7 @@ fn search(name: &str) -> Option<String> {
             terms.push(t);
         }
     }
-    terms.iter().find_map(|t| search_once(t))
+    terms.iter().find_map(|t| search_once(name, t))
 }
 
 /// Steam app ID: from config.json, then from files in the game folder, then by a store search for the name.

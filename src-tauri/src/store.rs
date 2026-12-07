@@ -69,6 +69,8 @@ pub struct Config {
     pub manual_hours: BTreeMap<String, f64>,
     pub cover_app_ids: BTreeMap<String, Value>,
     pub launch_exe: BTreeMap<String, String>,
+    /// Extra arguments for the Play button: { "Game name": "-fullscreen" }.
+    pub launch_args: BTreeMap<String, String>,
     pub steam_language: String,
     pub poll_seconds: u64,
     pub start_at_login: bool,
@@ -86,6 +88,7 @@ impl Default for Config {
             manual_hours: BTreeMap::new(),
             cover_app_ids: BTreeMap::new(),
             launch_exe: BTreeMap::new(),
+            launch_args: BTreeMap::new(),
             steam_language: "english".into(),
             poll_seconds: 60,
             start_at_login: true,
@@ -126,6 +129,9 @@ pub struct Entry {
     pub meta: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exe: Option<String>,
+    /// Wikidata ID when the details came from Wikipedia (games not on Steam).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wiki_id: Option<String>,
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }

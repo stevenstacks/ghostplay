@@ -3,6 +3,7 @@
 //! (after a Play click, a folder change or "Scan now").
 
 use crate::steam;
+use crate::wiki;
 use crate::store::*;
 use chrono::{Local, NaiveDateTime};
 use regex::{Regex, RegexBuilder};
@@ -187,6 +188,38 @@ pub fn find_exe(folder: &str, ignore: Option<&Regex>) -> Option<String> {
     None
 }
 
+/// Arguments for an emulator that is in the game folder. Cemu (Wii U): start the game directly
+/// with -g and the base game file (code/*.rpx). Updates (0005000e) and DLC (0005000c) in mlc01
+/// are not the game: Cemu loads them by itself.
+pub fn emulator_args(exe: &str, folder: &str) -> Option<String> {
+    let name = Path::new(exe).file_name()?.to_string_lossy().to_lowercase();
+    if name != "cemu.exe" && name != "cemu" {
+        return None;
+    }
+    let mut found: Vec<PathBuf> = vec![];
+    let mut dirs = vec![(PathBuf::from(folder), 0usize)];
+    while let Some((dir, depth)) = dirs.pop() {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                let low = p.to_string_lossy().to_lowercase();
+                let skip = ["shadercache", "graphicpacks", "0005000e", "0005000c"].iter().any(|s| low.ends_with(s));
+                if depth < 7 && !skip {
+                    dirs.push((p, depth + 1));
+                }
+            } else if p.extension().map(|x| x.eq_ignore_ascii_case("rpx")).unwrap_or(false)
+                && p.parent().and_then(|d| d.file_name()).map(|d| d.eq_ignore_ascii_case("code")).unwrap_or(false)
+            {
+                found.push(p);
+            }
+        }
+    }
+    // A game folder outside mlc01 first (that is where a dumped game usually is).
+    found.sort_by_key(|p| p.to_string_lossy().to_lowercase().contains("mlc01"));
+    found.first().map(|p| format!("-g \"{}\"", p.to_string_lossy()))
+}
+
 /// Games with at least one process whose exe is inside the game folder.
 fn running_games(sys: &mut System, games: &[Game], ignore: Option<&Regex>) -> HashSet<String> {
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
@@ -306,6 +339,22 @@ fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSe
                     }
                 }
                 None => log(dir, &format!("No cover found: {name}")),
+            }
+        }
+        // Not on Steam (for example a console game in an emulator): box art and details from
+        // Wikipedia and Wikidata, once per tracker start.
+        let no_cover = e.cover.as_ref().map(|c| !dir.join(c).exists()).unwrap_or(true);
+        if e.app_id.is_none() && (no_cover || e.meta.is_none()) && tried.insert(format!("wiki|{name}")) {
+            match wiki::lookup(dir, name) {
+                Some(r) => {
+                    if r.cover.is_some() {
+                        e.cover = r.cover;
+                    }
+                    e.meta = Some(r.meta);
+                    e.wiki_id = Some(r.qid);
+                    changed = true;
+                }
+                None => log(dir, &format!("No details on Wikipedia: {name}")),
             }
         }
         // Details: once per app ID.
@@ -472,3 +521,4 @@ pub fn run(app: AppHandle, sh: Arc<Shared>, rx: Receiver<()>) {
         last_full = now();
     }
 }
+

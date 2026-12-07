@@ -448,6 +448,7 @@ function detail(g) {
     ["Released", m.releaseDate],
     ["Genres", genresOf(m).length ? `<div class="tags">${genresOf(m).map(x => `<span class="tag">${esc(x)}</span>`).join("")}</div>` : "", true],
     ["Metacritic", m.metacritic ? `<span class="mc" style="background:${mcColor(m.metacritic)}">${m.metacritic}</span>` : "", true],
+    ["OpenCritic", !m.metacritic && m.opencritic ? `<span class="mc" style="background:${mcColor(m.opencritic)}">${m.opencritic}</span>` : "", true],
     ["Status", g.installed ? "Installed" : "Uninstalled"],
   ].filter(r => r[1]).map(r => `<div class="row"><span>${r[0]}</span><span>${r[2] ? r[1] : esc(r[1])}</span></div>`).join("");
   const hist = L.sessions.filter(s => s.game === g.name).slice(-10).reverse();
@@ -477,6 +478,7 @@ function detail(g) {
         <div>
           <h2>About</h2>
           <p class="desc">${m.description ? esc(m.description) : '<span class="muted">No description. Set the Steam app ID in coverAppIds to get one.</span>'}</p>
+          ${m.source === "Wikipedia" ? '<p class="cap muted">Description and details from Wikipedia and Wikidata (CC BY-SA 4.0).</p>' : ""}
           <h2>Recent sessions</h2>
           ${g.playing ? `<p>Playing since ${tm(g.playingSince)}</p>` : ""}
           ${hist.length ? `<table>${hist.map(s => `<tr><td>${dt(s.start)} – ${tm(s.end)}</td><td class="num">${dur(s.minutes)}</td></tr>`).join("")}</table>`

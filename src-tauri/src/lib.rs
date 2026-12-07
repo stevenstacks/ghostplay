@@ -1,6 +1,7 @@
 mod steam;
 mod store;
 mod tracker;
+mod wiki;
 
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -158,21 +159,23 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
 
     // Game actions: only for games GhostPlay knows.
     let name = body["name"].as_str().unwrap_or("").to_string();
-    let (entry, folder, launch_exe) = {
+    let (entry, folder, launch_exe, launch_args) = {
         let core = sh.core.lock().unwrap();
         if !core.known.contains(&name) {
             return Err("Unknown game".into());
         }
         let e = core.reg.get(&name).cloned().unwrap_or_default();
         let folder = core.games.iter().find(|g| g.name == name).map(|g| g.folder.clone()).or(e.folder.clone());
-        (e, folder, core.cfg.launch_exe.get(&name).cloned())
+        (e, folder, core.cfg.launch_exe.get(&name).cloned(), core.cfg.launch_args.get(&name).cloned())
     };
     match path.as_str() {
         "/api/launch" => {
             let exe = launch_exe.or(entry.exe).filter(|x| Path::new(x).exists()).ok_or("No exe found for this game.")?;
-            log(&sh.dir, &format!("Launch: {name} -> {exe}"));
+            // launchArgs from config.json, else the arguments for a known emulator (Cemu).
+            let args = launch_args.or_else(|| folder.as_deref().and_then(|f| tracker::emulator_args(&exe, f)));
+            log(&sh.dir, &format!("Launch: {name} -> {exe} {}", args.as_deref().unwrap_or("")));
             let exe2 = exe.clone();
-            tauri::async_runtime::spawn_blocking(move || launch(&exe2))
+            tauri::async_runtime::spawn_blocking(move || launch(&exe2, args.as_deref()))
                 .await
                 .map_err(|e| e.to_string())?
                 .map_err(|e| format!("Could not start the game: {e}"))?;
@@ -217,7 +220,7 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
 /// Start a game. Windows: through the shell (like a double-click in Explorer), so a game set to
 /// "Run as administrator" shows the admin prompt instead of failing. The game folder is the working folder.
 #[cfg(windows)]
-fn launch(exe: &str) -> std::io::Result<()> {
+fn launch(exe: &str, args: Option<&str>) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -226,9 +229,10 @@ fn launch(exe: &str) -> std::io::Result<()> {
     let file = wide(p.as_os_str());
     let dir = p.parent().map(|d| wide(d.as_os_str()));
     let verb = wide(std::ffi::OsStr::new("open"));
+    let params = args.map(|a| wide(std::ffi::OsStr::new(a)));
     // SAFETY: all strings are NUL-terminated UTF-16 buffers that live until the call returns.
     let r = unsafe {
-        ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()), SW_SHOWNORMAL)
+        ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), params.as_ref().map_or(std::ptr::null(), |a| a.as_ptr()), dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()), SW_SHOWNORMAL)
     };
     // A value above 32 means success. 5 = access denied (the user said No to the admin prompt).
     match r as isize {
@@ -238,13 +242,41 @@ fn launch(exe: &str) -> std::io::Result<()> {
     }
 }
 
+/// Split an argument string: spaces separate, "double quotes" keep spaces.
 #[cfg(not(windows))]
-fn launch(exe: &str) -> std::io::Result<()> {
+fn split_args(s: &str) -> Vec<String> {
+    let (mut out, mut cur, mut quoted) = (vec![], String::new(), false);
+    for c in s.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ' ' if !quoted => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            _ => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn launch(exe: &str, args: Option<&str>) -> std::io::Result<()> {
     let p = Path::new(exe);
+    let args = args.map(split_args).unwrap_or_default();
     if cfg!(target_os = "macos") {
-        std::process::Command::new("open").arg(p).spawn()?;
+        let mut c = std::process::Command::new("open");
+        c.arg(p);
+        if !args.is_empty() {
+            c.arg("--args").args(&args);
+        }
+        c.spawn()?;
     } else {
         let mut c = std::process::Command::new(p);
+        c.args(&args);
         if let Some(dir) = p.parent() {
             c.current_dir(dir);
         }
