@@ -1,0 +1,14 @@
+{
+  "name": "GhostPlay",
+  "short_name": "GhostPlay",
+  "description": "Game library and play-time tracker for PC games outside Steam",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d0f13",
+  "theme_color": "#12151b",
+  "icons": [
+    { "src": "/app/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/app/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

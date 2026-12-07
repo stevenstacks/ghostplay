@@ -1,0 +1,14 @@
+# Your own data: play history, settings and downloaded art stay on your PC
+config.json
+sessions.csv
+games.json
+userdata.json
+state.json
+tracker.log
+covers/
+
+# Old design drafts
+brand/ghostplay-logo.png
+brand/draft-*.svg
+
+__pycache__/

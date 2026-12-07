@@ -1,0 +1,13 @@
+﻿{
+  "watchFolders": [
+    "D:\\Games"
+  ],
+  "extraGames": [],
+  "ignoreExe": "unins|setup|redist|crash|report|launcher_helper|dxweb|vc_redist|QuickSFV",
+  "manualHours": {},
+  "coverAppIds": {},
+  "launchExe": {},
+  "steamLanguage": "english",
+  "pollSeconds": 60,
+  "port": 47821
+}
