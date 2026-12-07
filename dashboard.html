@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="/app/icon-64.png?v=6">
 <link rel="icon" type="image/png" sizes="128x128" href="/app/icon-128.png?v=6">
 <link rel="icon" type="image/png" sizes="256x256" href="/app/icon-256.png?v=6">
-<link rel="manifest" href="/app/manifest.webmanifest?v=6">
+<link rel="manifest" href="/app/manifest.webmanifest?v=7">
 <script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") || localStorage.getItem("ghostplay.theme") || "slime";
 if (!["slime","halloween","witchcraft"].includes(document.documentElement.dataset.theme)) document.documentElement.dataset.theme = document.documentElement.dataset.theme === "witch-dark" ? "witchcraft" : "slime";</script>
 <style>
@@ -63,7 +63,24 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   @keyframes pulse { 50% { opacity: .35; } }
   ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
 
-  /* ---------- Sidebar ---------- */
+  /* ---------- Settings ---------- */
+  .set { max-width: 780px; }
+  #folders .frow2 + .frow2 { border-top: 1px solid var(--line); }
+  .frow2 { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .frow2 .fi { display: grid; color: var(--accent2); }
+  .frow2 .fi.warn { color: var(--muted); }
+  .frow2 .ft { flex: 1; min-width: 0; }
+  .frow2 .fp { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+  .frow2 .fc { color: var(--muted); font-size: 12px; }
+  .icon-btn { padding: 8px 10px; }
+  .icon-btn.confirm { color: var(--text); border-color: var(--muted); }
+  .fl-empty { padding: 10px 0; }
+  .addrow { display: flex; gap: 10px; margin-top: 14px; }
+  .addrow .sbox { flex: 1; }
+  .addrow input { width: 100%; background-color: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; outline: none; color: var(--text); }
+  .addrow input:focus { border-color: var(--muted); }
+  .play.small { padding: 10px 18px; font-size: 14px; border: 1px solid transparent; }
+  .set .note { margin: 14px 0 0; }
   aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
   /* Creepster (SIL OFL, see app/LICENSE-Creepster-OFL.txt): Halloween font for the app name and page titles */
   @font-face { font-family: "Creepster"; src: url("/app/Creepster-latin.woff2") format("woff2"); font-display: swap; }
@@ -238,6 +255,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
     <button data-view="grid"><span data-i="layout-grid"></span>Library</button>
     <button data-view="stats"><span data-i="chart-column"></span>Statistics</button>
     <button id="randomBtn"><span data-i="dices"></span>Random game</button>
+    <button data-view="settings"><span data-i="settings"></span>Settings</button>
   </nav>
   <div class="filters">
     <div class="sbox"><span data-i="search" data-c="sm"></span><input id="q" type="search" placeholder="Search games…" autocomplete="off"></div>
@@ -327,6 +345,11 @@ const ICONS = {
   "trophy": '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   "circle-x": '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
   "palette": '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+  "settings": '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  "folder": '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  "folder-plus": '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  "trash-2": '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+  "triangle-alert": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   "loader": '<path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/>',
 };
 const icon = (name, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
@@ -393,9 +416,9 @@ function render() {
   let html;
   if (ui.view === "detail" && findGame(ui.selected)) html = detail(findGame(ui.selected));
   else if (ui.view === "stats") html = statsPage();
+  else if (ui.view === "settings") { html = $("sp") ? null : settingsPage(); if (html) loadSettings(); }   // keep the page (and what you typed) on refresh
   else { ui.view = "grid"; html = gridPage(games); }
-  $("view").innerHTML = html;
-  $("main").scrollTop = keep;
+  if (html !== null) { $("view").innerHTML = html; $("main").scrollTop = keep; }
 }
 
 function gridPage(games) {
@@ -562,7 +585,77 @@ function randomGame() {
   }, 70);
 }
 
-// ================= events =================
+// ================= settings =================
+let S = null;   // { folders: [{ path, exists, games }], browse }
+async function loadSettings() {
+  try { S = await api("/api/settings"); renderFolders(); } catch { }
+}
+const renderFolders = () => { if ($("folders")) $("folders").innerHTML = foldersHtml(); };
+function foldersHtml() {
+  if (!S) return '<div class="muted fl-empty">Loading…</div>';
+  if (!S.folders.length) return '<div class="muted fl-empty">No folders yet. Add the folder where you install your games.</div>';
+  return S.folders.map(f => `<div class="frow2" data-path="${esc(f.path)}">
+    <span class="fi ${f.exists ? "" : "warn"}">${icon(f.exists ? "folder" : "triangle-alert")}</span>
+    <div class="ft"><div class="fp">${esc(f.path)}</div>
+      <div class="fc">${f.exists ? `${f.games} game${f.games === 1 ? "" : "s"}` : "Folder not found. Is the drive connected?"}</div></div>
+    ${f.exists ? `<button class="ghost icon-btn" data-sact="open" title="Open in File Explorer">${icon("folder-open", "sm")}</button>` : ""}
+    <button class="ghost icon-btn" data-sact="remove" title="Remove from the list">${icon("trash-2", "sm")}</button>
+  </div>`).join("");
+}
+function settingsPage() {
+  return `<div class="page" id="sp"><h1>Settings</h1><div class="sub">Where GhostPlay looks for games</div>
+    <div class="card set">
+      <h3>Game folders</h3>
+      <div class="cap">GhostPlay checks these folders every minute. Each folder inside them counts as one game, so a game you install there shows up by itself.</div>
+      <div id="folders">${foldersHtml()}</div>
+      <div class="addrow">
+        <div class="sbox">${icon("folder-plus", "sm")}<input id="newFolder" type="text" placeholder="Paste a folder path, for example D:\\Games" autocomplete="off" spellcheck="false"></div>
+        <button class="ghost" data-sact="browse">${icon("folder-open", "sm")}Browse…</button>
+        <button class="play small" data-sact="add">Add folder</button>
+      </div>
+      <div class="cap note">When you remove a folder, its games keep their play history. You find them under All Games.</div>
+    </div></div>`;
+}
+async function addFolder(path) {
+  try {
+    S = await api("/api/folders", { action: "add", path });
+    if ($("newFolder")) $("newFolder").value = "";
+    renderFolders(); toast("Folder added. Looking for games…");
+    setTimeout(() => { refresh(); loadSettings(); }, 2500);
+  } catch (e) { toast(e.message); }
+}
+async function browseFolder(b) {
+  b.disabled = true;
+  try {
+    await api("/api/browse", {});
+    for (;;) {
+      await new Promise(r => setTimeout(r, 600));
+      const r = await api("/api/browse");
+      if (r.state !== "open") { if (r.path) await addFolder(r.path); break; }
+    }
+  } catch (e) { toast(e.message); }
+  finally { b.disabled = false; }
+}
+$("view").addEventListener("click", async e => {
+  const b = e.target.closest("[data-sact]"); if (!b) return;
+  const act = b.dataset.sact, path = b.closest("[data-path]")?.dataset.path;
+  try {
+    if (act === "add") return addFolder($("newFolder").value);
+    if (act === "browse") return browseFolder(b);
+    if (act === "open") { S = await api("/api/folders", { action: "open", path }); return; }
+    if (act === "remove") {
+      if (!b.classList.contains("confirm")) {   // second click removes
+        b.classList.add("confirm"); b.innerHTML = icon("trash-2", "sm") + "Remove?";
+        setTimeout(() => { b.classList.remove("confirm"); b.innerHTML = icon("trash-2", "sm"); }, 3000);
+        return;
+      }
+      S = await api("/api/folders", { action: "remove", path }); renderFolders(); toast("Folder removed.");
+      setTimeout(refresh, 2500);
+    }
+  } catch (err) { toast(err.message); }
+});
+$("view").addEventListener("keydown", e => { if (e.target.id === "newFolder" && e.key === "Enter") addFolder(e.target.value); });
+
 document.querySelector(".nav").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.id === "randomBtn") return randomGame();
@@ -671,6 +764,7 @@ document.addEventListener("mousemove", e => {
 async function refresh() {
   try {
     L = await api("/api/data");
+    if (ui.view === "settings") loadSettings();
     $("banner").style.display = "none";
     await migrateHidden();
     render();
@@ -687,11 +781,12 @@ async function migrateHidden() {
   for (const n of old) if (findGame(n)) L = await api("/api/set", { name: n, hidden: true });
 }
 
-// Direct links: #library, #stats, #game/<name>
+// Direct links: #library, #stats, #settings, #game/<name>
 function readHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h === "library") ui.view = "grid";
   else if (h === "stats") ui.view = "stats";
+  else if (h === "settings") ui.view = "settings";
   else if (h.startsWith("game/")) { ui.view = "detail"; ui.selected = h.slice(5); }
 }
 window.addEventListener("hashchange", () => { readHash(); render(); });

@@ -18,7 +18,32 @@ function Write-Log($msg) {
     Add-Content -Path $LogFile -Value ("{0}  {1}" -f (Get-Date).ToString('s'), $msg)
 }
 
-function Get-Config { Get-Content $ConfigFile -Raw | ConvertFrom-Json }
+function Get-Config { [IO.File]::ReadAllText($ConfigFile) | ConvertFrom-Json }
+function Save-Config($cfg) {
+    [IO.File]::WriteAllText($ConfigFile, ($cfg | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
+}
+
+# Settings page: the game folders, if they exist, and how many games each holds.
+function Get-SettingsJson {
+    $folders = @(foreach ($wf in @($script:cfg.watchFolders)) {
+        $exists = Test-Path $wf -PathType Container
+        $count = 0
+        if ($exists) { $count = @(Get-ChildItem $wf -Directory -ErrorAction SilentlyContinue).Count }
+        [ordered]@{ path = [string]$wf; exists = $exists; games = $count }
+    })
+    $browse = 'idle'
+    if ($script:Browse -and -not $script:Browse.Proc.HasExited) { $browse = 'open' }
+    return ([ordered]@{ folders = $folders; browse = $browse } | ConvertTo-Json -Depth 4 -Compress)
+}
+
+# Clean a folder path from the page: no quotes, no trailing "\", full path.
+function Get-CleanPath([string]$p) {
+    $p = $p.Trim().Trim('"').Trim()
+    if (-not $p) { return '' }
+    $p = $p.TrimEnd('\')
+    if ($p -match '^[A-Za-z]:$') { return $p + '\' }   # a drive root stays "D:\"
+    return $p
+}
 
 function Get-GameList($cfg) {
     $list = @()
@@ -400,6 +425,17 @@ function Invoke-Request($ctx) {
             return Send-Response $ctx 200 ([IO.File]::ReadAllBytes((Join-Path $Root 'dashboard.html'))) 'text/html; charset=utf-8'
         }
         if ($path -eq '/api/data') { return Send-Response $ctx 200 $script:DataJson 'application/json; charset=utf-8' }
+        if ($path -eq '/api/settings') { return Send-Response $ctx 200 (Get-SettingsJson) 'application/json; charset=utf-8' }
+        if ($path -eq '/api/browse') {
+            $b = $script:Browse
+            if (-not $b) { return Send-Response $ctx 200 '{"state":"idle"}' 'application/json' }
+            if (-not $b.Proc.HasExited) { return Send-Response $ctx 200 '{"state":"open"}' 'application/json' }
+            $picked = ''
+            if (Test-Path $b.Out) { $picked = ([IO.File]::ReadAllText($b.Out)).Trim(); Remove-Item $b.Out -ErrorAction SilentlyContinue }
+            $b.Proc.Dispose()   # release the process handle
+            $script:Browse = $null
+            return Send-Response $ctx 200 (([ordered]@{ state = 'done'; path = $picked }) | ConvertTo-Json -Compress) 'application/json; charset=utf-8'
+        }
         # Static files: covers/ and app/ (icons, manifest). The name pattern blocks "..\" paths.
         if ($path -match '^/(covers|app)/([A-Za-z0-9_-][A-Za-z0-9_.-]*\.(jpg|png|ico|webmanifest|woff2))$') {
             $file = Join-Path (Join-Path $Root $Matches[1]) $Matches[2]
@@ -417,7 +453,57 @@ function Invoke-Request($ctx) {
     if ($req.Headers['X-GhostPlay'] -ne '1') { return Send-Response $ctx 403 'Forbidden' 'text/plain' }
 
     $reader = New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)
-    $body   = $reader.ReadToEnd() | ConvertFrom-Json
+    try { $body = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+
+    if ($path -eq '/api/folders') {
+        $cfg  = Get-Config
+        $list = @($cfg.watchFolders | ForEach-Object { [string]$_ })
+        $p    = Get-CleanPath ([string]$body.path)
+        $hit  = @($list | Where-Object { $_.TrimEnd('\') -ieq $p.TrimEnd('\') })
+        switch ([string]$body.action) {
+            'add' {
+                if (-not $p) { return Send-Response $ctx 400 'Enter a folder path.' 'text/plain' }
+                if ($p -notmatch '^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)') { return Send-Response $ctx 400 'Use a full path, for example D:\Games.' 'text/plain' }
+                if (-not (Test-Path -LiteralPath $p -PathType Container)) { return Send-Response $ctx 400 "Folder not found: $p" 'text/plain' }
+                $p = (Get-Item -LiteralPath $p).FullName.TrimEnd('\')
+                if ($p -match '^[A-Za-z]:$') { return Send-Response $ctx 400 'Pick a folder inside the drive, not the whole drive.' 'text/plain' }
+                if ($hit.Count -or @($list | Where-Object { $_.TrimEnd('\') -ieq $p }).Count) { return Send-Response $ctx 400 'This folder is already in the list.' 'text/plain' }
+                foreach ($w in $list) {
+                    $w2 = $w.TrimEnd('\')
+                    if ($p.StartsWith("$w2\", 'OrdinalIgnoreCase')) { return Send-Response $ctx 400 "This folder is inside $w2, which is already in the list." 'text/plain' }
+                    if ($w2.StartsWith("$p\", 'OrdinalIgnoreCase')) { return Send-Response $ctx 400 "$w2 is inside this folder. Remove it first, or pick another folder." 'text/plain' }
+                }
+                $cfg.watchFolders = @($list + $p)
+                Save-Config $cfg
+                Write-Log "Game folder added: $p"
+            }
+            'remove' {
+                if (-not $hit.Count) { return Send-Response $ctx 404 'Folder not in the list.' 'text/plain' }
+                $cfg.watchFolders = @($list | Where-Object { $_ -ne $hit[0] })
+                Save-Config $cfg
+                Write-Log "Game folder removed: $($hit[0])"
+            }
+            'open' {
+                if (-not $hit.Count -or -not (Test-Path -LiteralPath $hit[0] -PathType Container)) { return Send-Response $ctx 404 'Folder not found.' 'text/plain' }
+                Start-Process explorer.exe -ArgumentList "`"$($hit[0])`""
+                return Send-Response $ctx 200 (Get-SettingsJson) 'application/json; charset=utf-8'
+            }
+            default { return Send-Response $ctx 400 'Bad action' 'text/plain' }
+        }
+        $script:cfg = $cfg
+        $script:NextTick = Get-Date   # scan the folders now, so new games show up at once
+        return Send-Response $ctx 200 (Get-SettingsJson) 'application/json; charset=utf-8'
+    }
+    if ($path -eq '/api/browse') {
+        if (-not ($script:Browse -and -not $script:Browse.Proc.HasExited)) {
+            $out = Join-Path $env:TEMP "ghostplay-pick-$PID.txt"
+            Remove-Item $out -ErrorAction SilentlyContinue
+            $pickArgs = "-STA -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Root 'picker.ps1')`" -Out `"$out`""
+            $script:Browse = @{ Proc = (Start-Process powershell.exe -ArgumentList $pickArgs -WindowStyle Hidden -PassThru); Out = $out }
+        }
+        return Send-Response $ctx 200 '{"state":"open"}' 'application/json'
+    }
+
     $name   = [string]$body.name
     if (-not $script:KnownNames.ContainsKey($name)) { return Send-Response $ctx 404 'Unknown game' 'text/plain' }
     $entry = $(if ($script:Reg.ContainsKey($name)) { $script:Reg[$name] } else { @{} })

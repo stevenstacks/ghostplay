@@ -1,7 +1,5 @@
-﻿{
-  "watchFolders": [
-    "D:\\Games"
-  ],
+{
+  "watchFolders": [],
   "extraGames": [],
   "ignoreExe": "unins|setup|redist|crash|report|launcher_helper|dxweb|vc_redist|QuickSFV",
   "manualHours": {},

@@ -21,6 +21,7 @@ It runs on Windows with tools that are already installed: PowerShell and Chrome 
 - **Status** (Plan to play, Playing, Beaten, Completed, …) and **favorites**
 - **Statistics**: hours per week, most played games, games by status
 - **Random game** picker
+- **Settings** page to add and remove game folders, with a folder picker
 - **Themes**: Slime, Halloween and Witchcraft
 - Opens in its own app window with its own icon
 - Uninstalled games keep their history; hide any game you do not want to see
@@ -38,22 +39,35 @@ It runs on Windows with tools that are already installed: PowerShell and Chrome 
    git clone https://github.com/stevenstacks/ghostplay.git
    cd ghostplay
    ```
-2. Copy `config.example.json` to `config.json`.
-3. In `config.json`, set `watchFolders` to the folders that hold your games. Each subfolder counts as one game.
-4. Run the installer:
+2. Run the installer:
    ```powershell
    powershell -ExecutionPolicy Bypass -File install.ps1
    ```
-5. Open **GhostPlay** from the Start Menu or the desktop.
+3. Open **GhostPlay** from the Start Menu or the desktop.
+4. Go to **Settings** and add the folders that hold your games. Each folder inside them counts as one game.
 
-If you skip steps 2 and 3, the installer makes `config.json` from the example. Edit it, then run `install.ps1` again.
+If there is no `config.json`, the installer makes one from `config.example.json`.
 
 The installer does not need admin rights. It adds:
 
 - a scheduled task `GhostPlay` that starts the tracker when you sign in
 - `GhostPlay` shortcuts in the Start Menu and on the desktop
 
+**Pin to the taskbar:** the shortcut opens GhostPlay in a Chrome or Edge app window. When you pin that window, Windows shows the browser icon. For the GhostPlay icon, install GhostPlay as an app: open it in a normal browser tab, then use the install icon in the address bar (or browser menu > Install). Run `install.ps1` again after that, so it removes its own shortcuts.
+
+## Add a new game
+
+1. Install the game into its own folder inside one of your game folders, for example `D:\Games\My New Game`.
+2. Wait up to one minute. The game shows up in the library under **Installed**, with its cover and details from Steam.
+3. Play the game. Start it from GhostPlay or any other way. Play time counts while any exe from the game folder runs.
+
+The folder name is the game name, and GhostPlay uses it to find the game on Steam. Sessions shorter than one minute are not saved.
+
+If the game runs from somewhere else (for example a launcher that starts an exe in its own folder), add that folder in `extraGames`.
+
 ## Settings (`config.json`)
+
+You can change the game folders on the **Settings** page. The other settings are in `config.json`.
 
 | Key | What it does |
 |---|---|
@@ -67,7 +81,7 @@ The installer does not need admin rights. It adds:
 | `pollSeconds` | How often GhostPlay checks for running games. Default `60`. |
 | `port` | Local port of the app. Default `47821`. |
 
-After you change `config.json`, restart the tracker: run `install.ps1` again, or sign out and in.
+GhostPlay reads `config.json` again at every check, so changes work within a minute. Only a new `port` needs a restart: run `install.ps1` again.
 
 ## How it works
 
