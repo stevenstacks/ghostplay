@@ -68,7 +68,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   /* Creepster (SIL OFL, see app/LICENSE-Creepster-OFL.txt): Halloween font for the app name and page titles */
   @font-face { font-family: "Creepster"; src: url("/app/Creepster-latin.woff2") format("woff2"); font-display: swap; }
   .spooky { font-family: "Creepster", "Segoe UI", sans-serif; font-weight: 400; }
-  .brand { display: flex; align-items: center; gap: 12px; padding: 20px 16px 16px; }
+  .brand { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 20px 12px 16px 20px; }   /* 20/12: the text image has an empty margin on its right side */
   /* Logo: GhostPlay icon + text images (brand/ has the full-size originals); the icon floats and glows green */
   .brand-ghost { width: 51px; height: 58px; flex: none; animation: float 3.2s ease-in-out infinite, glow 3.2s ease-in-out infinite; }
   .brand-text { display: block; flex: none; width: 170px; height: 56px; }
