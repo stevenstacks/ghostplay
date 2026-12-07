@@ -249,6 +249,16 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .toast { position: fixed; right: 20px; bottom: 20px; background: var(--panel2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 8px;
            opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
   .toast.on { opacity: 1; }
+  [hidden] { display: none !important; }
+  /* Update window */
+  .modal-bg { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
+  .modal { width: min(480px, calc(100vw - 40px)); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .modal h2 { margin: 0 0 6px; font-size: 20px; }
+  .modal .sub { color: var(--muted); margin: 0 0 14px; }
+  .modal ul { margin: 0 0 18px; padding-left: 20px; max-height: 240px; overflow: auto; color: var(--desc); line-height: 1.5; }
+  .modal .btns { display: flex; gap: 10px; justify-content: flex-end; }
+  .modal .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 6px 0 18px; }
+  .modal .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
   .banner { background: #3a1d1d; color: #ffb4b4; padding: 10px 40px; display: none; }
   @media (max-width: 1000px) { .cols, .two { grid-template-columns: 1fr; } body { grid-template-columns: min(var(--side-w, 290px), 260px) 1fr; } }
 </style>
@@ -291,6 +301,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
 <main id="main"><div class="banner" id="banner"></div><div id="view"><div class="empty">Loading…</div></div></main>
 <label class="theme-top" title="Color theme"><span data-i="palette" data-c="sm"></span><select id="theme"><option value="slime">Slime</option><option value="halloween">Halloween</option><option value="witchcraft">Witchcraft</option></select></label>
 <div class="toast" id="toast"></div>
+<div class="modal-bg" id="updateBox" hidden></div>
 <div class="tip" id="tip"></div>
 
 <script>
@@ -644,6 +655,11 @@ function settingsPage() {
       <h3>App</h3>
       <label class="check"><input type="checkbox" id="autoStart" ${S?.startAtLogin ? "checked" : ""}> Start GhostPlay when you sign in</label>
       <div class="cap note">GhostPlay must run to count play time. When you close the window, it keeps running in the tray (menu bar on macOS). Use Quit in the tray menu to stop it.</div>
+    </div>
+    <div class="card set">
+      <div class="card-head"><h3>Updates</h3><button class="ghost icon-btn" data-sact="update" title="Look for a new version now">${icon("refresh-cw", "sm")}Check now</button></div>
+      <label class="check"><input type="checkbox" id="checkUpdates" ${S?.checkUpdates !== false ? "checked" : ""}> Check for updates automatically</label>
+      <div class="cap note">You have GhostPlay ${esc(S?.version || "")}. GhostPlay asks GitHub once a day if a new version is out. It sends no personal data. You choose when to install.</div>
     </div></div>`;
 }
 async function addFolder(path) {
@@ -665,6 +681,7 @@ $("view").addEventListener("click", async e => {
   try {
     if (act === "add") return addFolder($("newFolder").value);
     if (act === "scan") { await api("/api/scan", {}); toast("Scanning your game folders…"); return; }
+    if (act === "update") return checkUpdate(true);
     if (act === "browse") return browseFolder(b);
     if (act === "open") { S = await api("/api/folders", { action: "open", path }); return; }
     if (act === "remove") {
@@ -679,6 +696,10 @@ $("view").addEventListener("click", async e => {
 });
 $("view").addEventListener("keydown", e => { if (e.target.id === "newFolder" && e.key === "Enter") addFolder(e.target.value); });
 $("view").addEventListener("change", async e => {
+  if (e.target.id === "checkUpdates") {
+    try { S = await api("/api/update-setting", { enabled: e.target.checked }); } catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
+    return;
+  }
   if (e.target.id !== "autoStart") return;
   try { S = await api("/api/autostart", { enabled: e.target.checked }); } catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
 });
@@ -828,7 +849,61 @@ window.addEventListener("hashchange", () => { readHash(); render(); });
   if (L) { $("fStatus").innerHTML += L.statuses.map(s => `<option>${esc(s)}</option>`).join(""); $("fStatus").value = ui.status; render(); }
   T.event.listen("data-changed", refresh);
   setInterval(refresh, 60000);
+  setTimeout(() => checkUpdate(false), 10000);              // soon after start
+  setInterval(() => checkUpdate(false), 6 * 3600 * 1000);   // and while it runs
 })();
+
+// ---------------------------------------------------------------- updates
+// Automatic: only when the setting is on, and not again for a day after "Remind Me Later".
+// "Check now" (manual) always asks and also says when there is nothing new.
+async function checkUpdate(manual) {
+  try {
+    if (!manual) {
+      const s = await api("/api/settings"); if (s.checkUpdates === false) return;
+      const later = JSON.parse(localStorage.getItem("ghostplay.updateLater") || "null");
+      if (later && Date.now() < later.until) return;
+    }
+    if (!$("updateBox").hidden) return;
+    const u = await api("/api/update-check");
+    if (u.available) showUpdate(u);
+    else if (manual) toast(`You have the newest version (${u.current}).`);
+  } catch (e) { if (manual) toast(e.message); }
+}
+function showUpdate(u) {
+  // Release notes: "- item" lines become a list. Shown as plain text (esc), never as HTML.
+  const items = String(u.notes || "").split(/\r?\n/).map(l => l.trim()).filter(l => /^[-*] /.test(l)).map(l => l.slice(2));
+  const box = $("updateBox");
+  box.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="updTitle">
+    <h2 id="updTitle">Update available</h2>
+    <p class="sub">GhostPlay ${esc(u.version)} is ready. You have ${esc(u.current)}.</p>
+    ${items.length ? `<ul>${items.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}
+    <div class="bar" id="updBar" hidden><i></i></div>
+    <div class="btns" id="updBtns">
+      <button class="ghost" data-upd="later">Remind Me Later</button>
+      <button class="play small" data-upd="install">Download &amp; Install Now</button>
+    </div></div>`;
+  box.hidden = false;
+  box.onclick = async e => {
+    const b = e.target.closest("[data-upd]"); if (!b) return;
+    if (b.dataset.upd === "later") {
+      localStorage.setItem("ghostplay.updateLater", JSON.stringify({ version: u.version, until: Date.now() + 24 * 3600 * 1000 }));
+      box.hidden = true; return;
+    }
+    $("updBtns").hidden = true; $("updBar").hidden = false;
+    $("updTitle").textContent = "Downloading update…";
+    const stop = await T.event.listen("update-progress", ev => {
+      const { done, total } = ev.payload || {};
+      if (total) $("updBar").firstElementChild.style.width = Math.min(100, done / total * 100) + "%";
+      if (total && done >= total) $("updTitle").textContent = "Installing… GhostPlay restarts in a moment.";
+    });
+    try { await api("/api/update-install"); }
+    catch (err) {
+      stop(); $("updTitle").textContent = "Update failed"; $("updBar").hidden = true;
+      box.querySelector(".sub").textContent = err.message + " You can try again later.";
+      $("updBtns").innerHTML = `<button class="ghost" data-upd="later">Close</button>`; $("updBtns").hidden = false;
+    }
+  };
+}
 
 // Sidebar width: drag the right edge (250–520 px), double-click to reset. Saved in localStorage.
 (() => {

@@ -12,7 +12,7 @@ use store::{log, read_json, write_json, Config, STATUSES};
 use tauri::http::{header, Response, StatusCode};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -61,7 +61,7 @@ fn settings_json(app: &AppHandle, sh: &Shared) -> Value {
         })
         .collect();
     let auto = app.autolaunch().is_enabled().unwrap_or(false);
-    json!({ "folders": folders, "startAtLogin": auto })
+    json!({ "folders": folders, "startAtLogin": auto, "checkUpdates": cfg.check_updates, "version": app.package_info().version.to_string() })
 }
 
 fn save_config(sh: &Shared, cfg: Config) -> Result<(), String> {
@@ -144,6 +144,14 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
         "/api/scan" => {
             sh.wake();
             return Ok(json!({ "ok": true }));
+        }
+        "/api/update-check" => return check_update(&app).await,
+        "/api/update-install" => return install_update(&app).await,
+        "/api/update-setting" => {
+            let mut cfg = sh.core.lock().unwrap().cfg.clone();
+            cfg.check_updates = body["enabled"].as_bool().unwrap_or(true);
+            save_config(&sh, cfg)?;
+            return Ok(settings_json(&app, &sh));
         }
         "/api/autostart" => {
             let on = body["enabled"].as_bool().unwrap_or(false);
@@ -320,6 +328,45 @@ fn launch(exe: &str, args: Option<&str>) -> std::io::Result<()> {
     Ok(())
 }
 
+// ------------------------------------------------------------------ updates
+
+/// The update found by the last check, kept for "Download & Install Now".
+#[derive(Default)]
+struct PendingUpdate(Mutex<Option<tauri_plugin_updater::Update>>);
+
+/// Ask GitHub for latest.json of the newest published release (drafts do not count).
+async fn check_update(app: &AppHandle) -> R {
+    use tauri_plugin_updater::UpdaterExt;
+    let current = app.package_info().version.to_string();
+    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| format!("Could not check for updates: {e}"))?;
+    let out = match &update {
+        Some(u) => json!({ "available": true, "current": current, "version": u.version, "notes": u.body.clone().unwrap_or_default() }),
+        None => json!({ "available": false, "current": current }),
+    };
+    *app.state::<PendingUpdate>().0.lock().unwrap() = update;
+    Ok(out)
+}
+
+/// Download the update, check its signature, install it and start the new version.
+/// The window gets "update-progress" events with { done, total } in bytes.
+async fn install_update(app: &AppHandle) -> R {
+    let update = app.state::<PendingUpdate>().0.lock().unwrap().clone().ok_or("No update to install. Check again.")?;
+    log(&app.state::<Arc<Shared>>().dir, &format!("Update: installing {}", update.version));
+    let (app2, mut done) = (app.clone(), 0u64);
+    update
+        .download_and_install(
+            move |chunk, total| {
+                done += chunk as u64;
+                let _ = app2.emit("update-progress", json!({ "done": done, "total": total }));
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| format!("The update failed: {e}"))?;
+    // Windows: the installer closes GhostPlay and starts it again. macOS: start the new version here.
+    app.restart();
+}
+
 /// Copy a picked JPEG or PNG into covers/ as custom-<game>_<kind>-<time>.<ext>.
 /// The time in the name makes the window load the new image at once.
 fn save_custom_image(dir: &Path, name: &str, kind: &str, src: &Path) -> Result<String, String> {
@@ -408,6 +455,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(PendingUpdate::default())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .register_uri_scheme_protocol("covers", |ctx, req| covers_response(ctx.app_handle(), req.uri().path()))
         .setup(|app| {

@@ -1,6 +1,7 @@
 name: Build
 
-# Builds the Windows installers (.msi, .exe) and the macOS app (.dmg) and puts them in a draft release.
+# Builds the Windows installers (.msi, .exe) and the macOS app (.dmg), signs them for the in-app updater,
+# and puts them with latest.json in a draft release. Users get the update only after the draft is published.
 # Only people with write access to this repo can start it: from the Actions tab, or by a pushed tag such as v0.2.0.
 # Pull requests and forks cannot start it here.
 on:
@@ -40,12 +41,33 @@ jobs:
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
+      # Release notes: the entry for this version in docs/updates.json (the same text as the website).
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          v=$(jq -r .version src-tauri/tauri.conf.json)
+          notes=$(jq -r --arg v "$v" '.[] | select(.version == $v) | (.title + "\n\n" + (.items | map("- " + .) | join("\n")))' docs/updates.json)
+          if [ -z "$notes" ]; then echo "::error::docs/updates.json has no entry for version $v"; exit 1; fi
+          {
+            echo 'body<<EOF_NOTES'
+            echo "$notes"
+            echo
+            echo 'Download the .exe or .msi (Windows) or the .dmg (macOS) below. All changes: https://ghostplay.eaiku.com/#updates'
+            echo 'EOF_NOTES'
+          } >> "$GITHUB_OUTPUT"
+      # Signs the installers for the in-app updater and adds latest.json to the release.
+      # The private key exists only in the repo secrets; the build fails without it.
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: GhostPlay v__VERSION__
-          releaseBody: Download the .msi or .exe (Windows) or the .dmg (macOS) below.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
-          args: ${{ matrix.args }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: ${{ matrix.args }} --config {"bundle":{"createUpdaterArtifacts":true}}

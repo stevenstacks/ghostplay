@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GhostPlay - game library and play-time tracker for PC</title>
 <meta name="description" content="GhostPlay is a free game library and play-time tracker for PC games outside Steam. For Windows and macOS.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta property="og:title" content="GhostPlay">
 <meta property="og:description" content="A free game library and play-time tracker for PC games outside Steam.">
@@ -69,6 +69,15 @@
   .note { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 16px 20px; color: var(--muted); font-size: 15px; margin-top: 16px; }
   .note b { color: var(--text); }
 
+  .log { display: grid; gap: 14px; max-width: 760px; margin: 0 auto; }
+  .rel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; }
+  .rel.newest { border-color: var(--accent); }
+  .rel .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+  .rel .ver { font-weight: 700; color: var(--accent); }
+  .rel .title { font-weight: 600; }
+  .rel .date { color: var(--muted); font-size: 14px; margin-left: auto; }
+  .rel ul { margin: 0; padding-left: 20px; color: var(--muted); font-size: 15px; }
+  .rel li { margin: 3px 0; }
   footer { margin: 64px 0 0; padding: 28px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; text-align: center; }
   footer p { margin: 4px 0; }
 </style>
@@ -103,7 +112,7 @@
       <div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
         <h3>Play time</h3><p>Counts the time you play each game, however you start it. You do not need to start the game from GhostPlay.</p></div>
       <div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-        <h3>Library</h3><p>All your games with covers, artwork, descriptions, genres and scores from the Steam store.</p></div>
+        <h3>Library</h3><p>All your games with covers, artwork, descriptions, genres and scores from the Steam store, or from Wikipedia for games that are not on Steam.</p></div>
       <div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
         <h3>Statistics</h3><p>Hours per week, your most played games, and your backlog by status.</p></div>
       <div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -147,55 +156,20 @@
       <div class="card"><h3>3. Keep it in the tray</h3><p>When you close the window, GhostPlay stays in the tray (menu bar on macOS), so play time still counts.</p></div>
     </div>
   </section>
+
+  <section id="updates">
+    <h2 class="spooky">What's new</h2>
+    <div class="log" id="log"><p class="small">See all releases on <a href="https://github.com/stevenstacks/ghostplay/releases">GitHub</a>.</p></div>
+  </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p><a href="https://github.com/stevenstacks/ghostplay">GhostPlay on GitHub</a> · <a href="https://github.com/stevenstacks/ghostplay/releases">All releases</a></p>
+    <p><a href="https://github.com/stevenstacks/ghostplay">GhostPlay on GitHub</a> · <a href="#updates">What's new</a> · <a href="https://github.com/stevenstacks/ghostplay/releases">All releases</a></p>
     <p>GhostPlay is not affiliated with Valve or Steam. Game covers and details belong to their owners.</p>
   </div>
 </footer>
 
-<script>
-(async () => {
-  const REPO = "stevenstacks/ghostplay";
-  const ua = navigator.userAgent;
-  const os = /Mac/i.test(navigator.platform || ua) && !/iPhone|iPad/i.test(ua) ? "mac" : /Win/i.test(navigator.platform || ua) ? "win" : null;
-  const cta = document.getElementById("cta"), ctaText = document.getElementById("ctaText"), meta = document.getElementById("meta");
-  if (os) document.getElementById(os).classList.add("mine");
-
-  let rel = null;
-  try {
-    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
-    if (r.ok) rel = await r.json();
-  } catch { }
-  const assets = rel?.assets || [];
-  const find = re => assets.find(a => re.test(a.name));
-  const exe = find(/x64-setup\.exe$/i), msi = find(/\.msi$/i), dmg = find(/\.dmg$/i);
-  const set = (id, a) => { if (a) document.getElementById(id).href = a.browser_download_url; };
-  set("winExe", exe); set("winMsi", msi); set("macDmg", dmg);
-
-  if (!rel || !assets.length) {
-    // No published release yet: no links to GitHub, only a clear "coming soon".
-    meta.textContent = "The first release is coming soon.";
-    for (const id of ["cta", "winExe", "winMsi", "macDmg"]) {
-      const el = document.getElementById(id);
-      el.removeAttribute("href"); el.classList.add("soon"); el.setAttribute("aria-disabled", "true");
-    }
-    ctaText.textContent = "Coming soon";
-    return;
-  }
-  const mb = a => (a.size / 1048576).toFixed(1) + " MB";
-  const version = rel.tag_name, date = new Date(rel.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-  const mine = os === "mac" ? dmg : os === "win" ? exe : null;
-  if (mine) {
-    cta.href = mine.browser_download_url;
-    ctaText.textContent = os === "mac" ? "Download for Mac" : "Download for Windows";
-    meta.textContent = `${version} · ${mb(mine)} · ${date}`;
-  } else {
-    meta.textContent = `${version} · ${date}`;
-  }
-})();
-</script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

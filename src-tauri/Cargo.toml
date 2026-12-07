@@ -1,6 +1,6 @@
 [package]
 name = "ghostplay"
-version = "0.2.1"
+version = "0.3.0"
 description = "Game library and play-time tracker for PC games outside Steam"
 edition = "2021"
 license = ""
@@ -22,6 +22,7 @@ tauri-plugin-autostart = "2.7.0"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7.3"
 tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-updater = "2"
 ureq = { version = "2", features = ["json"] }
 urlencoding = "2.1.3"
 

@@ -74,6 +74,8 @@ pub struct Config {
     pub steam_language: String,
     pub poll_seconds: u64,
     pub start_at_login: bool,
+    /// Look for a new GhostPlay version at start and once a day.
+    pub check_updates: bool,
     /// Keys this version does not know (kept when the file is saved).
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -92,6 +94,7 @@ impl Default for Config {
             steam_language: "english".into(),
             poll_seconds: 60,
             start_at_login: true,
+            check_updates: true,
             other: Map::new(),
         }
     }

@@ -1,0 +1,46 @@
+[
+  {
+    "version": "0.3.0",
+    "date": "2026-12-07",
+    "title": "Automatic updates and more game details",
+    "items": [
+      "GhostPlay now tells you when a new version is out, and installs it for you with one click.",
+      "Games that are not on Steam now get a cover, a description and details from Wikipedia.",
+      "Better emulator support: the Play button starts Wii U games in Cemu directly.",
+      "Pick your own poster and banner for any game.",
+      "Drag the edge of the sidebar to make it wider or narrower.",
+      "Games without banner art now show a soft version of their cover.",
+      "Fewer wrong covers: GhostPlay uses a Steam match only when the name is close."
+    ]
+  },
+  {
+    "version": "0.2.1",
+    "date": "2026-12-07",
+    "title": "Small fix",
+    "items": [
+      "The installer now shows the GhostPlay icon."
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-12-07",
+    "title": "The new GhostPlay app",
+    "items": [
+      "A new, faster app for Windows and macOS.",
+      "Runs quietly in the tray and can start when you sign in.",
+      "Add and remove game folders in Settings.",
+      "A game shows as stopped a few seconds after you close it.",
+      "The Play button also works for games that need administrator rights."
+    ]
+  },
+  {
+    "version": "0.1",
+    "date": "2026-12-07",
+    "title": "First version",
+    "items": [
+      "Counts how long you play each game outside Steam.",
+      "A library with covers and details from the Steam store.",
+      "Statistics: hours per week, most played games and your backlog."
+    ]
+  }
+]
