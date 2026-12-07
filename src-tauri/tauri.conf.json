@@ -50,7 +50,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "PUBKEY_PLACEHOLDER",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUyOTQyOTEzRjZCMTJFMEQKUldRTkxySDJFeW1VNG02UnphK2VUbTlDQkI1Qm5jRzhWejdXemNnUjNTc0VUbTR5MnMvaVk0TFYK",
       "endpoints": [
         "https://github.com/stevenstacks/ghostplay/releases/latest/download/latest.json"
       ],
