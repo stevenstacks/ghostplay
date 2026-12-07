@@ -9,13 +9,20 @@ from pathlib import Path
 from PIL import Image, ImageFilter
 
 root = Path(sys.argv[1])
-jobs = [
-    ("brand/ghostplay-icon.png", "app/logo-icon.png", (51, 58)),
-    ("brand/ghostplay-icon.png", "app/logo-icon-2x.png", (103, 116)),
-    ("brand/ghostplay-text.png", "app/logo-text.png", (170, 56)),
-    ("brand/ghostplay-text.png", "app/logo-text-2x.png", (340, 113)),
-    ("brand/ghostplay-text.png", "app/logo-text-sm.png", (136, 45)),
-    ("brand/ghostplay-text.png", "app/logo-text-sm-2x.png", (272, 90)),
+app_sizes = [  # the sidebar of the app (ui/) and of the old version (legacy/)
+    ("brand/ghostplay-icon.png", "logo-icon.png", (51, 58)),
+    ("brand/ghostplay-icon.png", "logo-icon-2x.png", (103, 116)),
+    ("brand/ghostplay-text.png", "logo-text.png", (170, 56)),
+    ("brand/ghostplay-text.png", "logo-text-2x.png", (340, 113)),
+    ("brand/ghostplay-text.png", "logo-text-sm.png", (136, 45)),
+    ("brand/ghostplay-text.png", "logo-text-sm-2x.png", (272, 90)),
+]
+jobs = [(src, f"{folder}/{name}", size) for folder in ("ui/app", "legacy/app") for src, name, size in app_sizes]
+jobs += [  # the header of the download page (docs/)
+    ("brand/ghostplay-icon.png", "docs/assets/logo-icon.png", (68, 77)),
+    ("brand/ghostplay-icon.png", "docs/assets/logo-icon-2x.png", (136, 155)),
+    ("brand/ghostplay-text.png", "docs/assets/logo-text.png", (230, 76)),
+    ("brand/ghostplay-text.png", "docs/assets/logo-text-2x.png", (460, 152)),
 ]
 for src, dst, size in jobs:
     im = Image.open(root / src).convert("RGBA").convert("RGBa")  # premultiplied

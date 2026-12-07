@@ -301,9 +301,13 @@ pub fn run() {
             } else {
                 read_json(&dir.join("config.json")).unwrap_or_default()
             };
-            // Debug builds never register themselves to start at sign-in.
-            if first_run && cfg.start_at_login && !cfg!(debug_assertions) {
-                let _ = app.autolaunch().enable();
+            // config.json decides "start at sign-in" (also for data copied from the old version).
+            // Debug builds never register themselves.
+            if !cfg!(debug_assertions) {
+                let al = app.autolaunch();
+                if al.is_enabled().unwrap_or(false) != cfg.start_at_login {
+                    let _ = if cfg.start_at_login { al.enable() } else { al.disable() };
+                }
             }
             let reg = read_json(&dir.join("games.json")).unwrap_or_default();
             let (tx, rx) = mpsc::channel();

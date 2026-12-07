@@ -41,11 +41,13 @@ When you close the window, GhostPlay keeps running in the tray, so play time sti
 
 ## Add a new game
 
-1. Install the game into its own folder inside one of your game folders, for example `D:\Games\My New Game`.
+1. Install the game into its own folder inside one of the game folders you added in **Settings**, for example `D:\Games\My New Game`.
 2. Wait up to one minute, or select **Scan now** in Settings. The game shows up in the library under **Installed**, with its cover and details from Steam.
 3. Play the game. Start it from GhostPlay or any other way. Play time counts while any program from the game folder runs.
 
 The folder name is the game name, and GhostPlay uses it to find the game on Steam. Sessions shorter than one minute are not saved.
+
+You need no manual steps for a game in a game folder. Only a game that runs from somewhere else needs `extraGames` in `config.json` (see below).
 
 On macOS, a game is a folder or an `.app` bundle inside a game folder. Windows games that run through Wine, CrossOver or Whisky run as a Wine program, not from the game folder, so GhostPlay cannot count their play time yet.
 
