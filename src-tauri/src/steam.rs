@@ -3,6 +3,7 @@
 use crate::store::{log, Config};
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
 use std::path::Path;
@@ -55,7 +56,10 @@ fn app_id_from_files(folder: &Path) -> Option<String> {
             }
             let Ok(text) = fs::read_to_string(&p) else { continue };
             if let Some(c) = first_num.captures(&text) {
-                return Some(c[1].to_string());
+                // 480 is Spacewar, Steam's test app for developers: never the real game. Search by name instead.
+                if &c[1] != "480" {
+                    return Some(c[1].to_string());
+                }
             }
         }
     }
@@ -137,13 +141,46 @@ pub fn find_app_id(name: &str, folder: Option<&str>, cfg: &Config) -> Option<Str
     search(name)
 }
 
+const ASSET_BASE: &str = "https://shared.akamai.steamstatic.com/store_item_assets/";
+
+/// Image addresses from Steam's store API (no key needed). Newer games keep their images under a
+/// path with a hash code, so the fixed addresses (".../apps/<id>/library_600x900.jpg") give 404 for them.
+/// Returns asset name -> full URL, for example "library_capsule_2x" -> "https://.../library_capsule_2x.jpg".
+fn store_assets(app_id: &str) -> HashMap<String, String> {
+    let Ok(id) = app_id.parse::<u64>() else { return HashMap::new() };
+    let input = json!({ "ids": [{ "appid": id }], "context": { "language": "english", "country_code": "US" }, "data_request": { "include_assets": true } });
+    let url = format!("https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json={}", urlencoding::encode(&input.to_string()));
+    let Some(v) = get_json(&url) else { return HashMap::new() };
+    let a = &v["response"]["store_items"][0]["assets"];
+    let Some(format) = a["asset_url_format"].as_str() else { return HashMap::new() };
+    a.as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, f)| {
+            let f = f.as_str()?;
+            (f.ends_with(".jpg") || f.ends_with(".png")).then(|| (k.clone(), format!("{ASSET_BASE}{}", format.replace("${FILENAME}", f))))
+        })
+        .collect()
+}
+
+/// The first address that downloads, saved as covers/<file>.
+fn save_first(urls: &[String], covers: &Path, file: &str) -> bool {
+    urls.iter().any(|u| get_bytes(u).map(|b| fs::write(covers.join(file), b).is_ok()).unwrap_or(false))
+}
+
 /// Portrait cover (600x900). Saved as covers/<appId>.jpg.
 pub fn get_cover(app_id: &str, covers: &Path) -> bool {
-    let urls = [
-        format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app_id}/library_600x900.jpg"),
+    let fixed = [
+        format!("{ASSET_BASE}steam/apps/{app_id}/library_600x900.jpg"),
         format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/library_600x900.jpg"),
     ];
-    urls.iter().any(|u| get_bytes(u).map(|b| fs::write(covers.join(format!("{app_id}.jpg")), b).is_ok()).unwrap_or(false))
+    let file = format!("{app_id}.jpg");
+    if save_first(&fixed, covers, &file) {
+        return true;
+    }
+    let a = store_assets(app_id);
+    let found: Vec<String> = ["library_capsule_2x", "library_capsule"].iter().filter_map(|k| a.get(*k).cloned()).collect();
+    save_first(&found, covers, &file)
 }
 
 /// Steam user tags from the store page. The API gives only broad genres (often just "Action").
@@ -176,12 +213,21 @@ pub fn get_meta(dir: &Path, name: &str, app_id: &str, lang: &str) -> Option<Valu
         meta.insert("tags".into(), json!(get_tags(app_id)));
     }
     let covers = dir.join("covers");
-    let base = format!("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app_id}");
-    for (key, url, file) in [("hero", format!("{base}/library_hero.jpg"), format!("{app_id}_hero.jpg")), ("logo", format!("{base}/logo.png"), format!("{app_id}_logo.png"))] {
-        if let Some(b) = get_bytes(&url) {
-            if fs::write(covers.join(&file), b).is_ok() {
-                meta.insert(key.into(), json!(format!("covers/{file}")));
-            }
+    let base = format!("{ASSET_BASE}steam/apps/{app_id}");
+    // Fixed addresses first; for newer games, the hashed addresses from the store API.
+    let mut assets: Option<HashMap<String, String>> = None;
+    for (key, fixed, names, file) in [
+        ("hero", format!("{base}/library_hero.jpg"), ["library_hero_2x", "library_hero"], format!("{app_id}_hero.jpg")),
+        ("logo", format!("{base}/logo.png"), ["library_logo_2x", "library_logo"], format!("{app_id}_logo.png")),
+    ] {
+        let mut ok = save_first(&[fixed], &covers, &file);
+        if !ok {
+            let a = assets.get_or_insert_with(|| store_assets(app_id));
+            let found: Vec<String> = names.iter().filter_map(|k| a.get(*k).cloned()).collect();
+            ok = save_first(&found, &covers, &file);
+        }
+        if ok {
+            meta.insert(key.into(), json!(format!("covers/{file}")));
         }
     }
     log(dir, &format!("Details saved: {name} (app {app_id})"));

@@ -218,7 +218,8 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .row:last-child { border-bottom: 0; }
   .row > span:first-child { color: var(--muted); }
   .tags { display: flex; gap: 6px; flex-wrap: wrap; }
-  .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 10px; line-height: 1; background: var(--sel); border-radius: 99px; font-size: 12px; }
+  .tag { display: inline-block; height: 22px; line-height: 22px; padding: 0 10px; background: var(--sel); border-radius: 99px; font-size: 12px;
+         white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .row:has(.tags) > span:first-child { line-height: 22px; }   /* label lines up with the first row of pills */
   .mc { display: inline-block; min-width: 34px; text-align: center; font-weight: 700; border-radius: 6px; padding: 1px 6px; color: #0b1a0b; }
   table { width: 100%; border-collapse: collapse; }
@@ -328,9 +329,12 @@ const NOT_GENRE = new Set(["Singleplayer", "Multiplayer", "Co-op", "Online Co-Op
   "Great Soundtrack", "Atmospheric", "Story Rich", "Gore", "Violent", "Blood", "Nudity", "Sexual Content", "Mature", "Difficult", "Classic", "Remake", "Remaster",
   "Dark", "Beautiful", "Colorful", "Cute", "Funny", "Female Protagonist", "Male Protagonist", "Controller", "Moddable", "Replay Value", "Multiple Endings",
   "Choices Matter", "Early Access", "Free to Play", "Masterpiece", "Cinematic", "Realistic", "Family Friendly", "Addictive", "Relaxing", "Short", "Lore-Rich", "Memes"]);
+// Up to 5 genres. Longer than 22 characters (about the width of the Info column) are skipped.
+const GENRE_MAX = 22;
 function genresOf(m) {
-  const fromTags = (m.tags || []).filter(t => !NOT_GENRE.has(t)).slice(0, 5);
-  return fromTags.length ? fromTags : (m.genres || []);
+  const fit = x => typeof x === "string" && x.trim() && x.length <= GENRE_MAX;
+  const fromTags = (m.tags || []).filter(t => !NOT_GENRE.has(t)).filter(fit).slice(0, 5);
+  return fromTags.length ? fromTags : (m.genres || []).filter(fit).slice(0, 5);
 }
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 function setTheme(name) {
