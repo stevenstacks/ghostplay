@@ -345,11 +345,46 @@ async fn check_update(app: &AppHandle) -> R {
     let current = app.package_info().version.to_string();
     let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| format!("Could not check for updates: {e}"))?;
     let out = match &update {
-        Some(u) => json!({ "available": true, "current": current, "version": u.version, "notes": u.body.clone().unwrap_or_default() }),
+        Some(u) => {
+            // All versions the user missed, from the website's list (the What's new page).
+            let (cur, new) = (current.clone(), u.version.clone());
+            let changes = tauri::async_runtime::spawn_blocking(move || changes_between(&cur, &new)).await.unwrap_or_default();
+            json!({ "available": true, "current": current, "version": u.version, "notes": u.body.clone().unwrap_or_default(), "changes": changes })
+        }
         None => json!({ "available": false, "current": current }),
     };
     *app.state::<PendingUpdate>().0.lock().unwrap() = update;
     Ok(out)
+}
+
+const CHANGELOG_URL: &str = "https://ghostplay.eaiku.com/updates.json";
+
+/// "0.3.1" -> (0, 3, 1); "0.1" -> (0, 1, 0).
+fn version_key(v: &str) -> (u64, u64, u64) {
+    let mut p = v.trim_start_matches('v').split('.').map(|x| x.trim().parse().unwrap_or(0));
+    (p.next().unwrap_or(0), p.next().unwrap_or(0), p.next().unwrap_or(0))
+}
+
+/// The changelog entries newer than `current` and up to `latest`, newest first. Empty when the list cannot be read.
+fn changes_between(current: &str, latest: &str) -> Vec<Value> {
+    #[allow(unused_mut)]
+    let mut url = CHANGELOG_URL.to_string();
+    // Test switch for debug builds only.
+    #[cfg(debug_assertions)]
+    if let Ok(u) = std::env::var("GHOSTPLAY_CHANGELOG_URL") {
+        url = u;
+    }
+    let Some(list) = steam::get_json(&url) else { return vec![] };
+    let (cur, new) = (version_key(current), version_key(latest));
+    let mut out: Vec<Value> = list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|e| e["version"].as_str().map(|v| (cur < version_key(v)) && (version_key(v) <= new)).unwrap_or(false))
+        .map(|e| json!({ "version": e["version"], "title": e["title"], "date": e["date"], "items": e["items"] }))
+        .collect();
+    out.sort_by_key(|e| std::cmp::Reverse(version_key(e["version"].as_str().unwrap_or(""))));
+    out
 }
 
 /// Download the update, check its signature, install it and start the new version.

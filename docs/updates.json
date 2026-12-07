@@ -2,8 +2,9 @@
   {
     "version": "0.3.2",
     "date": "2026-12-07",
-    "title": "Version number in the app",
+    "title": "Clearer update window",
     "items": [
+      "The update window now lists the changes of every version you missed, newest first.",
       "The version number now shows at the bottom of the sidebar. Click it to see what's new."
     ]
   },
