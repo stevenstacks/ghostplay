@@ -436,11 +436,11 @@ function Invoke-Request($ctx) {
             $script:Browse = $null
             return Send-Response $ctx 200 (([ordered]@{ state = 'done'; path = $picked }) | ConvertTo-Json -Compress) 'application/json; charset=utf-8'
         }
-        # Static files: covers/ and app/ (icons, manifest). The name pattern blocks "..\" paths.
-        if ($path -match '^/(covers|app)/([A-Za-z0-9_-][A-Za-z0-9_.-]*\.(jpg|png|ico|webmanifest|woff2))$') {
+        # Static files: covers/ and app/ (icons, fonts, logos). The name pattern blocks "..\" paths.
+        if ($path -match '^/(covers|app)/([A-Za-z0-9_-][A-Za-z0-9_.-]*\.(jpg|png|ico|woff2))$') {
             $file = Join-Path (Join-Path $Root $Matches[1]) $Matches[2]
             if (Test-Path $file -PathType Leaf) {
-                $types = @{ jpg = 'image/jpeg'; png = 'image/png'; ico = 'image/x-icon'; webmanifest = 'application/manifest+json'; woff2 = 'font/woff2' }
+                $types = @{ jpg = 'image/jpeg'; png = 'image/png'; ico = 'image/x-icon'; woff2 = 'font/woff2' }
                 $cache = if ($Matches[1] -eq 'covers') { 'max-age=86400' } else { 'no-cache' }
         return Send-Response $ctx 200 ([IO.File]::ReadAllBytes($file)) $types[$Matches[3]] $cache
             }

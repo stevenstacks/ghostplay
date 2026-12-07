@@ -90,7 +90,11 @@ All data stays on your computer, in this folder:
 
 `sessions.csv` is a plain CSV file, so you can open it in Excel or Google Sheets.
 
-**From the PowerShell version:** run `uninstall.ps1` first. Then copy `config.json`, `sessions.csv`, `games.json`, `userdata.json` and `covers/` into the data folder above, and start GhostPlay.
+**From the PowerShell version:**
+
+1. Run `legacy/uninstall.ps1`. This stops the old tracker, so no session counts twice.
+2. Copy `config.json`, `sessions.csv`, `games.json`, `userdata.json` and `covers/` from the `legacy` folder into the data folder above.
+3. Start GhostPlay.
 
 ## Build from source
 
@@ -102,9 +106,18 @@ cargo tauri dev     # run with a debug build
 cargo tauri build   # make the installers in src-tauri/target/release/bundle
 ```
 
-The page is in `ui/`, the app in `src-tauri/src/`. The **Build** workflow in GitHub Actions makes the Windows and macOS installers.
+The **Build** workflow in GitHub Actions makes the Windows and macOS installers.
 
-The first version was a PowerShell script with a local web server (`tracker.ps1`, `install.ps1`, tag `v0.1-powershell`). It still works on Windows, but the app replaces it.
+## Repository layout
+
+| Folder | What it holds |
+|---|---|
+| `ui/` | The app page (HTML, CSS, JavaScript) and its fonts and logos |
+| `src-tauri/` | The app: tracker, Steam lookup and data files (Rust), icons, Tauri config |
+| `brand/` | Source logos and icons, and `make_logos.py` that makes the sidebar logos |
+| `docs/` | Screenshot for this README |
+| `legacy/` | The first version: a PowerShell tracker with a local web server, for Windows only (tag `v0.1-powershell`). It still works, but the app replaces it. |
+| `.github/workflows/` | The Build workflow |
 
 ## Credits
 
