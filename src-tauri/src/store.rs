@@ -1,0 +1,235 @@
+//! Data files in the app data folder. Same formats as the first (PowerShell) version,
+//! so old files can be copied in as they are.
+//!
+//! config.json   settings (game folders, overrides)
+//! sessions.csv  every play session: "Game","Start","End","Minutes"
+//! games.json    every game ever found (folder, exe, Steam app ID, cover, details); never shrinks
+//! userdata.json status, favorite, hidden per game
+//! state.json    games playing right now, so a crash or shutdown can close the session later
+
+use chrono::NaiveDateTime;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+
+pub const TIME_FMT: &str = "%Y-%m-%dT%H:%M:%S";
+pub const STATUSES: [&str; 7] = ["Backlog", "Plan to play", "Playing", "On hold", "Beaten", "Completed", "Abandoned"];
+pub const DEFAULT_IGNORE: &str = "unins|setup|redist|crash|report|launcher_helper|dxweb|vc_redist|QuickSFV";
+
+pub fn fmt_time(t: NaiveDateTime) -> String {
+    t.format(TIME_FMT).to_string()
+}
+pub fn parse_time(s: &str) -> Option<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(s.trim(), TIME_FMT).ok()
+}
+
+/// Read a JSON file. Files written by Windows PowerShell can start with a UTF-8 BOM.
+pub fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    let text = fs::read_to_string(path).ok()?;
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
+}
+
+/// Write a JSON file safely: write a temp file, then replace the old one.
+pub fn write_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    let text = serde_json::to_string_pretty(value).map_err(std::io::Error::other)?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, path)
+}
+
+/// A string, or a number written as a string (old files have both).
+fn de_opt_string<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Ok(match Option::<Value>::deserialize(d)? {
+        Some(Value::String(s)) if !s.is_empty() => Some(s),
+        Some(Value::Number(n)) => Some(n.to_string()),
+        _ => None,
+    })
+}
+
+// ---------------------------------------------------------------- config.json
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ExtraGame {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub folder: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Config {
+    pub watch_folders: Vec<String>,
+    pub extra_games: Vec<ExtraGame>,
+    pub ignore_exe: String,
+    pub manual_hours: BTreeMap<String, f64>,
+    pub cover_app_ids: BTreeMap<String, Value>,
+    pub launch_exe: BTreeMap<String, String>,
+    pub steam_language: String,
+    pub poll_seconds: u64,
+    pub start_at_login: bool,
+    /// Keys this version does not know (kept when the file is saved).
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            watch_folders: vec![],
+            extra_games: vec![],
+            ignore_exe: DEFAULT_IGNORE.into(),
+            manual_hours: BTreeMap::new(),
+            cover_app_ids: BTreeMap::new(),
+            launch_exe: BTreeMap::new(),
+            steam_language: "english".into(),
+            poll_seconds: 60,
+            start_at_login: true,
+            other: Map::new(),
+        }
+    }
+}
+
+impl Config {
+    pub fn cover_app_id(&self, name: &str) -> Option<String> {
+        match self.cover_app_ids.get(name)? {
+            Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        }
+    }
+    pub fn poll(&self) -> u64 {
+        self.poll_seconds.max(5)
+    }
+}
+
+// ---------------------------------------------------------------- games.json
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_seen: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_string", skip_serializing_if = "Option::is_none")]
+    pub app_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_string", skip_serializing_if = "Option::is_none")]
+    pub meta_app_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exe: Option<String>,
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
+}
+
+pub type Registry = BTreeMap<String, Entry>;
+
+// ---------------------------------------------------------------- userdata.json
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct UserEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favorite: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
+}
+
+pub type UserData = BTreeMap<String, UserEntry>;
+
+// ---------------------------------------------------------------- state.json
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct LiveFile {
+    #[serde(rename = "Start")]
+    pub start: String,
+    #[serde(rename = "LastSeen")]
+    pub last_seen: String,
+}
+
+// ---------------------------------------------------------------- sessions.csv
+
+#[derive(Clone, Debug)]
+pub struct Session {
+    pub game: String,
+    pub start: String,
+    pub end: String,
+    pub minutes: f64,
+}
+
+/// Split one CSV line. Handles quoted fields with "" inside.
+fn csv_fields(line: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    let mut quoted = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                cur.push('"');
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            ',' if !quoted => out.push(std::mem::take(&mut cur)),
+            _ => cur.push(c),
+        }
+    }
+    out.push(cur);
+    out
+}
+
+pub fn read_sessions(path: &Path) -> Vec<Session> {
+    let Ok(text) = fs::read_to_string(path) else { return vec![] };
+    let mut lines = text.trim_start_matches('\u{feff}').lines();
+    let Some(header) = lines.next() else { return vec![] };
+    let cols: Vec<String> = csv_fields(header).iter().map(|s| s.trim().to_lowercase()).collect();
+    let idx = |name: &str| cols.iter().position(|c| c == name);
+    let (Some(g), Some(s), Some(e), Some(m)) = (idx("game"), idx("start"), idx("end"), idx("minutes")) else { return vec![] };
+    lines
+        .filter(|l| !l.trim().is_empty())
+        .filter_map(|l| {
+            let f = csv_fields(l);
+            Some(Session {
+                game: f.get(g)?.clone(),
+                start: f.get(s)?.clone(),
+                end: f.get(e)?.clone(),
+                minutes: f.get(m)?.trim().parse().ok()?,
+            })
+        })
+        .collect()
+}
+
+pub fn append_session(path: &Path, s: &Session) -> std::io::Result<()> {
+    let q = |v: &str| format!("\"{}\"", v.replace('"', "\"\""));
+    let minutes = if s.minutes.fract() == 0.0 { format!("{}", s.minutes as i64) } else { format!("{:.1}", s.minutes) };
+    let new_file = !path.exists();
+    let mut f = fs::OpenOptions::new().create(true).append(true).open(path)?;
+    if new_file {
+        f.write_all(b"\"Game\",\"Start\",\"End\",\"Minutes\"\r\n")?;
+    }
+    f.write_all(format!("{},{},{},{}\r\n", q(&s.game), q(&s.start), q(&s.end), q(&minutes)).as_bytes())
+}
+
+// ---------------------------------------------------------------- log
+
+/// Append a line to tracker.log. The log is cut back when it gets bigger than 1 MB.
+pub fn log(dir: &Path, msg: &str) {
+    let path = dir.join("tracker.log");
+    if fs::metadata(&path).map(|m| m.len() > 1_000_000).unwrap_or(false) {
+        let _ = fs::rename(&path, dir.join("tracker.old.log"));
+    }
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(f, "{}  {}", fmt_time(chrono::Local::now().naive_local()), msg);
+    }
+}

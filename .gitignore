@@ -12,3 +12,7 @@ brand/ghostplay-logo.png
 brand/draft-*.svg
 
 __pycache__/
+
+# Tauri build output
+src-tauri/target/
+src-tauri/gen/

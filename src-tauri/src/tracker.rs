@@ -1,0 +1,456 @@
+//! The tracker: finds games in the game folders, checks which ones run, and records sessions.
+//! It runs on its own thread. A check happens every `pollSeconds`, or at once when woken
+//! (after a Play click, a folder change or "Scan now").
+
+use crate::steam;
+use crate::store::*;
+use chrono::{Local, NaiveDateTime};
+use regex::{Regex, RegexBuilder};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf, MAIN_SEPARATOR};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use tauri::{AppHandle, Emitter};
+
+#[derive(Clone, Debug)]
+pub struct Game {
+    pub name: String,
+    pub folder: String,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Live {
+    pub start: NaiveDateTime,
+    pub last_seen: NaiveDateTime,
+}
+
+/// Everything the tracker and the window share. Lock `core` only for short work (no network).
+pub struct Shared {
+    pub dir: PathBuf,
+    pub core: Mutex<Core>,
+    pub wake: Mutex<Sender<()>>,
+}
+
+pub struct Core {
+    pub cfg: Config,
+    pub games: Vec<Game>,
+    pub reg: Registry,
+    pub live: BTreeMap<String, Live>,
+    pub data: Value,
+    pub known: HashSet<String>,
+}
+
+impl Shared {
+    pub fn file(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
+    }
+    /// Ask the tracker thread for a check now.
+    pub fn wake(&self) {
+        if let Ok(tx) = self.wake.lock() {
+            let _ = tx.send(());
+        }
+    }
+    pub fn user_data(&self) -> UserData {
+        let mut u: UserData = read_json(&self.file("userdata.json")).unwrap_or_default();
+        // "Not played" was renamed to "Backlog".
+        for e in u.values_mut() {
+            if e.status.as_deref() == Some("Not played") {
+                e.status = Some("Backlog".into());
+            }
+        }
+        u
+    }
+    pub fn save_user_data(&self, u: &UserData) {
+        let _ = write_json(&self.file("userdata.json"), u);
+    }
+    pub fn save_live(&self, live: &BTreeMap<String, Live>) {
+        let map: BTreeMap<&String, LiveFile> = live.iter().map(|(k, v)| (k, LiveFile { start: fmt_time(v.start), last_seen: fmt_time(v.last_seen) })).collect();
+        let _ = write_json(&self.file("state.json"), &map);
+    }
+    /// Save a session. Very short starts (under one minute) are not saved.
+    pub fn add_session(&self, name: &str, start: NaiveDateTime, end: NaiveDateTime) {
+        let minutes = ((end - start).num_seconds() as f64 / 60.0 * 10.0).round() / 10.0;
+        if minutes < 1.0 {
+            return;
+        }
+        let s = Session { game: name.into(), start: fmt_time(start), end: fmt_time(end), minutes };
+        if let Err(e) = append_session(&self.file("sessions.csv"), &s) {
+            log(&self.dir, &format!("Cannot save session for {name}: {e}"));
+        } else {
+            log(&self.dir, &format!("Session: {name}  {minutes} min"));
+        }
+    }
+    /// Rebuild the data for the window (call with the core locked).
+    pub fn rebuild(&self, core: &mut Core) {
+        let user = self.user_data();
+        let sessions = read_sessions(&self.file("sessions.csv"));
+        let (data, known) = build_data(core, &user, &sessions);
+        core.data = data;
+        core.known = known;
+    }
+}
+
+fn now() -> NaiveDateTime {
+    Local::now().naive_local()
+}
+
+fn ignore_regex(cfg: &Config) -> Option<Regex> {
+    let src = if cfg.ignore_exe.trim().is_empty() { DEFAULT_IGNORE } else { cfg.ignore_exe.as_str() };
+    RegexBuilder::new(src).case_insensitive(true).build().ok()
+}
+
+#[cfg(windows)]
+fn is_hidden(e: &fs::DirEntry) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    e.file_name().to_string_lossy().starts_with('.') || e.metadata().map(|m| m.file_attributes() & 0x2 != 0).unwrap_or(false)
+}
+#[cfg(not(windows))]
+fn is_hidden(e: &fs::DirEntry) -> bool {
+    e.file_name().to_string_lossy().starts_with('.')
+}
+
+/// Every folder inside a game folder is one game. On macOS an "X.app" bundle is the game "X".
+pub fn game_list(cfg: &Config) -> Vec<Game> {
+    let mut list = vec![];
+    for wf in &cfg.watch_folders {
+        let Ok(rd) = fs::read_dir(wf) else { continue };
+        for e in rd.flatten() {
+            if !e.path().is_dir() || is_hidden(&e) {
+                continue;
+            }
+            let raw = e.file_name().to_string_lossy().to_string();
+            let name = raw.strip_suffix(".app").unwrap_or(&raw).to_string();
+            list.push(Game { name, folder: trim_sep(&e.path().to_string_lossy()) });
+        }
+    }
+    for g in &cfg.extra_games {
+        if !g.name.trim().is_empty() && !g.folder.trim().is_empty() {
+            list.push(Game { name: g.name.clone(), folder: trim_sep(&g.folder) });
+        }
+    }
+    list
+}
+
+pub fn trim_sep(p: &str) -> String {
+    let t = p.trim_end_matches(['\\', '/']);
+    if t.is_empty() || t.ends_with(':') { p.to_string() } else { t.to_string() }
+}
+
+/// The exe that the Play button starts. Windows: the biggest .exe in the folder (not an
+/// uninstaller), first at the top level, then two levels down. macOS: the .app bundle.
+pub fn find_exe(folder: &str, ignore: Option<&Regex>) -> Option<String> {
+    let root = Path::new(folder);
+    if !root.is_dir() {
+        return None;
+    }
+    if folder.ends_with(".app") {
+        return Some(folder.to_string());
+    }
+    let mac = cfg!(target_os = "macos");
+    for max_depth in [0usize, 2] {
+        let mut best: Option<(u64, PathBuf)> = None;
+        let mut dirs = vec![(root.to_path_buf(), 0usize)];
+        while let Some((dir, depth)) = dirs.pop() {
+            let Ok(rd) = fs::read_dir(&dir) else { continue };
+            for e in rd.flatten() {
+                let p = e.path();
+                let name = e.file_name().to_string_lossy().to_string();
+                let stem = Path::new(&name).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                let skip = ignore.map(|r| r.is_match(&stem)).unwrap_or(false);
+                if p.is_dir() {
+                    if mac && name.ends_with(".app") {
+                        if !skip && best.is_none() {
+                            best = Some((u64::MAX, p.clone()));
+                        }
+                    } else if depth < max_depth && !name.starts_with('_') {
+                        dirs.push((p, depth + 1));
+                    }
+                    continue;
+                }
+                if mac || skip || !name.to_lowercase().ends_with(".exe") {
+                    continue;
+                }
+                let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+                if best.as_ref().map(|(s, _)| size > *s).unwrap_or(true) {
+                    best = Some((size, p));
+                }
+            }
+        }
+        if let Some((_, p)) = best {
+            return Some(p.to_string_lossy().to_string());
+        }
+    }
+    None
+}
+
+/// Games with at least one process whose exe is inside the game folder.
+fn running_games(sys: &mut System, games: &[Game], ignore: Option<&Regex>) -> HashSet<String> {
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
+    let paths: Vec<String> = sys
+        .processes()
+        .values()
+        .filter_map(|p| {
+            let exe = p.exe()?;
+            let stem = exe.file_stem()?.to_string_lossy();
+            if ignore.map(|r| r.is_match(&stem)).unwrap_or(false) {
+                return None;
+            }
+            Some(exe.to_string_lossy().to_lowercase())
+        })
+        .collect();
+    games
+        .iter()
+        .filter(|g| {
+            let prefix = format!("{}{}", g.folder.to_lowercase(), MAIN_SEPARATOR);
+            paths.iter().any(|p| p.starts_with(&prefix))
+        })
+        .map(|g| g.name.clone())
+        .collect()
+}
+
+/// Data for the window: one entry per game ever found or played, plus all sessions.
+fn build_data(core: &Core, user: &UserData, sessions: &[Session]) -> (Value, HashSet<String>) {
+    let now = now();
+    let mut names: Vec<String> = core.reg.keys().cloned().chain(sessions.iter().map(|s| s.game.clone())).collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    names.dedup();
+    let mut games = vec![];
+    for n in &names {
+        let mine: Vec<&Session> = sessions.iter().filter(|s| &s.game == n).collect();
+        let mut minutes: f64 = mine.iter().map(|s| s.minutes).sum();
+        let mut last = mine.iter().filter_map(|s| parse_time(&s.end)).max();
+        let mut first = mine.iter().filter_map(|s| parse_time(&s.start)).min();
+        let live = core.live.get(n);
+        if let Some(l) = live {
+            minutes += (l.last_seen - l.start).num_seconds() as f64 / 60.0;
+            last = Some(now);
+            first = first.or(Some(l.start));
+        }
+        minutes += core.cfg.manual_hours.get(n).copied().unwrap_or(0.0) * 60.0;
+        let g = core.games.iter().find(|g| &g.name == n);
+        let r = core.reg.get(n);
+        let u = user.get(n);
+        let can_launch = g.is_some() && (r.and_then(|r| r.exe.as_ref()).is_some() || core.cfg.launch_exe.contains_key(n));
+        games.push(json!({
+            "name": n,
+            "folder": g.map(|g| g.folder.clone()).or_else(|| r.and_then(|r| r.folder.clone())),
+            "installed": g.is_some(),
+            "cover": r.and_then(|r| r.cover.clone()),
+            "meta": r.and_then(|r| r.meta.clone()),
+            "canLaunch": can_launch,
+            "minutes": (minutes * 10.0).round() / 10.0,
+            "sessions": mine.len() + live.is_some() as usize,
+            "lastPlayed": last.map(fmt_time),
+            "firstPlayed": first.map(fmt_time),
+            "playing": live.is_some(),
+            "playingSince": live.map(|l| fmt_time(l.start)),
+            "status": u.and_then(|u| u.status.clone()),
+            "favorite": u.and_then(|u| u.favorite).unwrap_or(false),
+            "hidden": u.and_then(|u| u.hidden).unwrap_or(false),
+        }));
+    }
+    let all: Vec<Value> = sessions.iter().map(|s| json!({ "game": s.game, "start": s.start, "end": s.end, "minutes": s.minutes })).collect();
+    let data = json!({ "generated": fmt_time(now), "statuses": STATUSES, "games": games, "sessions": all });
+    (data, names.into_iter().collect())
+}
+
+/// Add new games to games.json and keep folders up to date (no network).
+fn add_new_games(dir: &Path, reg: &mut Registry, games: &[Game]) -> bool {
+    let mut changed = false;
+    for g in games {
+        match reg.get_mut(&g.name) {
+            None => {
+                reg.insert(g.name.clone(), Entry { folder: Some(g.folder.clone()), first_seen: Some(fmt_time(now())), ..Default::default() });
+                log(dir, &format!("New game found: {}", g.name));
+                changed = true;
+            }
+            Some(e) if e.folder.as_deref() != Some(g.folder.as_str()) => {
+                e.folder = Some(g.folder.clone());
+                changed = true;
+            }
+            _ => {}
+        }
+    }
+    changed
+}
+
+/// Fetch what is missing: cover, details, tags (network), and the exe for Play.
+fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSet<String>) -> bool {
+    let covers = dir.join("covers");
+    let _ = fs::create_dir_all(&covers);
+    let ignore = ignore_regex(cfg);
+    let mut changed = false;
+    for (name, e) in reg.iter_mut() {
+        // Cover: once per tracker start. A new app ID in coverAppIds replaces the old cover.
+        let want = cfg.cover_app_id(name);
+        let missing_file = e.cover.as_ref().map(|c| !dir.join(c).exists()).unwrap_or(true);
+        let need = missing_file || (want.is_some() && e.app_id != want);
+        let key = format!("{name}|{}", want.clone().unwrap_or_default());
+        if need && tried.insert(key) {
+            match steam::find_app_id(name, e.folder.as_deref(), cfg) {
+                Some(id) if steam::get_cover(&id, &covers) => {
+                    e.app_id = Some(id.clone());
+                    e.cover = Some(format!("covers/{id}.jpg"));
+                    log(dir, &format!("Cover saved: {name} (app {id})"));
+                    changed = true;
+                }
+                Some(id) => {
+                    log(dir, &format!("No portrait art on Steam: {name} (app {id})"));
+                    if e.app_id.is_none() {
+                        e.app_id = Some(id);
+                        changed = true;
+                    }
+                }
+                None => log(dir, &format!("No cover found: {name}")),
+            }
+        }
+        // Details: once per app ID.
+        if let Some(id) = e.app_id.clone() {
+            if e.meta_app_id.as_deref() != Some(id.as_str()) && tried.insert(format!("meta|{name}|{id}")) {
+                if let Some(meta) = steam::get_meta(dir, name, &id, &cfg.steam_language) {
+                    e.meta = Some(meta);
+                    e.meta_app_id = Some(id);
+                    changed = true;
+                }
+            }
+        }
+        // Older entries have no Steam tags yet.
+        if let (Some(id), Some(Value::Object(m))) = (e.app_id.clone(), e.meta.as_mut()) {
+            if !m.contains_key("tags") && tried.insert(format!("tags|{name}")) {
+                let tags = steam::get_tags(&id);
+                if !tags.is_empty() {
+                    m.insert("tags".into(), json!(tags));
+                    changed = true;
+                }
+            }
+        }
+        // Exe for the Play button. Look again if the old exe is gone.
+        if e.exe.as_ref().map(|x| !Path::new(x).exists()).unwrap_or(true) {
+            if let Some(folder) = e.folder.clone() {
+                if let Some(exe) = find_exe(&folder, ignore.as_ref()) {
+                    if e.exe.as_deref() != Some(exe.as_str()) {
+                        e.exe = Some(exe);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    changed
+}
+
+/// One check: new games, running games, sessions. Then fill in covers and details.
+fn tick(app: &AppHandle, sh: &Shared, sys: &mut System, tried: &mut HashSet<String>) {
+    let dir = sh.dir.clone();
+    // config.json is read again on every check, so hand edits work without a restart.
+    let cfg: Config = read_json(&sh.file("config.json")).unwrap_or_else(|| sh.core.lock().unwrap().cfg.clone());
+    let games = game_list(&cfg);
+    let ignore = ignore_regex(&cfg);
+    let running = running_games(sys, &games, ignore.as_ref());
+    let now = now();
+    let poll = cfg.poll() as i64;
+
+    let mut reg = {
+        let mut core = sh.core.lock().unwrap();
+        if add_new_games(&dir, &mut core.reg, &games) {
+            let _ = write_json(&sh.file("games.json"), &core.reg);
+        }
+        let names: Vec<String> = core.live.keys().cloned().collect();
+        for n in names {
+            let l = core.live[&n];
+            if !running.contains(&n) {
+                sh.add_session(&n, l.start, now);
+                core.live.remove(&n);
+            } else if (now - l.last_seen).num_seconds() > poll * 3 {
+                // The PC was asleep: end the session at the last check, then start a new one.
+                sh.add_session(&n, l.start, l.last_seen);
+                core.live.insert(n, Live { start: now, last_seen: now });
+            } else {
+                core.live.get_mut(&n).unwrap().last_seen = now;
+            }
+        }
+        for n in &running {
+            if core.live.contains_key(n) {
+                continue;
+            }
+            core.live.insert(n.clone(), Live { start: now, last_seen: now });
+            log(&dir, &format!("Started: {n}"));
+            // First play: set the status to "Playing" if it is empty, "Backlog" or "Plan to play".
+            let mut u = sh.user_data();
+            let e = u.entry(n.clone()).or_default();
+            if matches!(e.status.as_deref(), None | Some("") | Some("Backlog") | Some("Plan to play")) {
+                e.status = Some("Playing".into());
+                sh.save_user_data(&u);
+            }
+        }
+        sh.save_live(&core.live);
+        core.cfg = cfg.clone();
+        core.games = games;
+        sh.rebuild(&mut core);
+        core.reg.clone()
+    };
+    let _ = app.emit("data-changed", ());
+
+    // Network work happens without the lock, so the window stays fast.
+    if fill_missing(&dir, &mut reg, &cfg, tried) {
+        let mut core = sh.core.lock().unwrap();
+        // Keep folders of games found meanwhile; take the fetched details.
+        for (name, e) in reg {
+            core.reg.insert(name, e);
+        }
+        let _ = write_json(&sh.file("games.json"), &core.reg);
+        sh.rebuild(&mut core);
+        drop(core);
+        let _ = app.emit("data-changed", ());
+    }
+}
+
+/// Close sessions left open by a crash or shutdown, at the last time the game was seen.
+pub fn close_old_sessions(sh: &Shared) {
+    let path = sh.file("state.json");
+    if let Some(old) = read_json::<BTreeMap<String, LiveFile>>(&path) {
+        for (name, l) in old {
+            if let (Some(s), Some(e)) = (parse_time(&l.start), parse_time(&l.last_seen)) {
+                sh.add_session(&name, s, e);
+            }
+        }
+    }
+    let _ = fs::remove_file(path);
+}
+
+/// On Quit: end the sessions of games that still run, now.
+pub fn end_all_sessions(sh: &Shared) {
+    if let Ok(mut core) = sh.core.lock() {
+        let now = now();
+        let live = std::mem::take(&mut core.live);
+        for (name, l) in live {
+            sh.add_session(&name, l.start, now);
+        }
+        sh.save_live(&core.live);
+    }
+}
+
+pub fn run(app: AppHandle, sh: Arc<Shared>, rx: Receiver<()>) {
+    let mut sys = match System::new() {
+        Ok(s) => s,
+        Err(e) => {
+            log(&sh.dir, &format!("Cannot read running programs, tracking is off: {e}"));
+            return;
+        }
+    };
+    let mut tried = HashSet::new();
+    loop {
+        tick(&app, &sh, &mut sys, &mut tried);
+        let poll = sh.core.lock().map(|c| c.cfg.poll()).unwrap_or(60);
+        match rx.recv_timeout(Duration::from_secs(poll)) {
+            Ok(()) | Err(RecvTimeoutError::Timeout) => {
+                while rx.try_recv().is_ok() {} // several wake-ups count as one
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+}

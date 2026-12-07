@@ -1,0 +1,349 @@
+mod steam;
+mod store;
+mod tracker;
+
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Arc, Mutex};
+use store::{log, read_json, write_json, Config, STATUSES};
+use tauri::http::{header, Response, StatusCode};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+use tracker::{Core, Shared};
+
+type R = Result<Value, String>;
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn quit(app: &AppHandle) {
+    if let Some(sh) = app.try_state::<Arc<Shared>>() {
+        tracker::end_all_sessions(&sh);
+        log(&sh.dir, "GhostPlay closed");
+    }
+    app.exit(0);
+}
+
+// ------------------------------------------------------------------ settings
+
+/// A folder path from the window: no quotes, no "\" or "/" at the end, full path.
+fn clean_path(p: &str) -> String {
+    tracker::trim_sep(p.trim().trim_matches('"').trim())
+}
+
+/// Full path without the "\\?\" prefix that Windows adds.
+fn full_path(p: &Path) -> String {
+    let s = fs::canonicalize(p).map(|c| c.to_string_lossy().to_string()).unwrap_or_else(|_| p.to_string_lossy().to_string());
+    tracker::trim_sep(s.strip_prefix(r"\\?\").unwrap_or(&s))
+}
+
+fn settings_json(app: &AppHandle, sh: &Shared) -> Value {
+    let cfg = sh.core.lock().unwrap().cfg.clone();
+    let folders: Vec<Value> = cfg
+        .watch_folders
+        .iter()
+        .map(|f| {
+            let p = Path::new(f);
+            let count = fs::read_dir(p).map(|rd| rd.flatten().filter(|e| e.path().is_dir() && !e.file_name().to_string_lossy().starts_with('.')).count()).unwrap_or(0);
+            json!({ "path": f, "exists": p.is_dir(), "games": count })
+        })
+        .collect();
+    let auto = app.autolaunch().is_enabled().unwrap_or(false);
+    json!({ "folders": folders, "startAtLogin": auto })
+}
+
+fn save_config(sh: &Shared, cfg: Config) -> Result<(), String> {
+    write_json(&sh.file("config.json"), &cfg).map_err(|e| format!("Could not save settings: {e}"))?;
+    sh.core.lock().unwrap().cfg = cfg;
+    Ok(())
+}
+
+fn change_folders(app: &AppHandle, sh: &Shared, body: &Value) -> R {
+    let mut cfg = sh.core.lock().unwrap().cfg.clone();
+    let p = clean_path(body["path"].as_str().unwrap_or(""));
+    let same = |a: &str, b: &str| tracker::trim_sep(a).to_lowercase() == tracker::trim_sep(b).to_lowercase();
+    let hit = cfg.watch_folders.iter().position(|w| same(w, &p));
+    match body["action"].as_str().unwrap_or("") {
+        "add" => {
+            if p.is_empty() {
+                return Err("Enter a folder path.".into());
+            }
+            let pb = PathBuf::from(&p);
+            if !pb.is_absolute() {
+                let example = if cfg!(windows) { r"D:\Games" } else { "/Users/you/Games" };
+                return Err(format!("Use a full path, for example {example}."));
+            }
+            if !pb.is_dir() {
+                return Err(format!("Folder not found: {p}"));
+            }
+            let full = full_path(&pb);
+            if Path::new(&full).parent().is_none() {
+                return Err("Pick a folder inside the drive, not the whole drive.".into());
+            }
+            if cfg.watch_folders.iter().any(|w| same(w, &full)) {
+                return Err("This folder is already in the list.".into());
+            }
+            let sep = std::path::MAIN_SEPARATOR;
+            let low = full.to_lowercase();
+            for w in &cfg.watch_folders {
+                let wl = tracker::trim_sep(w).to_lowercase();
+                if low.starts_with(&format!("{wl}{sep}")) {
+                    return Err(format!("This folder is inside {w}, which is already in the list."));
+                }
+                if wl.starts_with(&format!("{low}{sep}")) {
+                    return Err(format!("{w} is inside this folder. Remove it first, or pick another folder."));
+                }
+            }
+            cfg.watch_folders.push(full.clone());
+            save_config(sh, cfg)?;
+            log(&sh.dir, &format!("Game folder added: {full}"));
+        }
+        "remove" => {
+            let i = hit.ok_or("Folder not in the list.")?;
+            let removed = cfg.watch_folders.remove(i);
+            save_config(sh, cfg)?;
+            log(&sh.dir, &format!("Game folder removed: {removed}"));
+        }
+        "open" => {
+            let i = hit.ok_or("Folder not in the list.")?;
+            let f = cfg.watch_folders[i].clone();
+            if !Path::new(&f).is_dir() {
+                return Err("Folder not found.".into());
+            }
+            app.opener().open_path(f, None::<&str>).map_err(|e| e.to_string())?;
+            return Ok(settings_json(app, sh));
+        }
+        _ => return Err("Bad action".into()),
+    }
+    sh.wake(); // scan the folders now, so new games show up at once
+    Ok(settings_json(app, sh))
+}
+
+// ------------------------------------------------------------------ commands
+
+/// One entry point for the window, with the same paths as the first (HTTP) version.
+#[tauri::command]
+async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Option<Value>) -> R {
+    let body = body.unwrap_or(Value::Null);
+    match path.as_str() {
+        "/api/data" => return Ok(sh.core.lock().unwrap().data.clone()),
+        "/api/settings" => return Ok(settings_json(&app, &sh)),
+        "/api/folders" => return change_folders(&app, &sh, &body),
+        "/api/scan" => {
+            sh.wake();
+            return Ok(json!({ "ok": true }));
+        }
+        "/api/autostart" => {
+            let on = body["enabled"].as_bool().unwrap_or(false);
+            let al = app.autolaunch();
+            if on { al.enable() } else { al.disable() }.map_err(|e| format!("Could not change start at sign-in: {e}"))?;
+            let mut cfg = sh.core.lock().unwrap().cfg.clone();
+            cfg.start_at_login = on;
+            save_config(&sh, cfg)?;
+            return Ok(settings_json(&app, &sh));
+        }
+        _ => {}
+    }
+
+    // Game actions: only for games GhostPlay knows.
+    let name = body["name"].as_str().unwrap_or("").to_string();
+    let (entry, folder, launch_exe) = {
+        let core = sh.core.lock().unwrap();
+        if !core.known.contains(&name) {
+            return Err("Unknown game".into());
+        }
+        let e = core.reg.get(&name).cloned().unwrap_or_default();
+        let folder = core.games.iter().find(|g| g.name == name).map(|g| g.folder.clone()).or(e.folder.clone());
+        (e, folder, core.cfg.launch_exe.get(&name).cloned())
+    };
+    match path.as_str() {
+        "/api/launch" => {
+            let exe = launch_exe.or(entry.exe).filter(|x| Path::new(x).exists()).ok_or("No exe found for this game.")?;
+            log(&sh.dir, &format!("Launch: {name} -> {exe}"));
+            launch(&exe).map_err(|e| format!("Could not start the game: {e}"))?;
+            // Check soon, so the window shows "Playing".
+            let sh2 = sh.inner().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(8));
+                sh2.wake();
+            });
+            Ok(json!({ "ok": true }))
+        }
+        "/api/folder" => {
+            let f = folder.filter(|f| Path::new(f).is_dir()).ok_or("Folder not found.")?;
+            app.opener().open_path(f, None::<&str>).map_err(|e| e.to_string())?;
+            Ok(json!({ "ok": true }))
+        }
+        "/api/set" => {
+            let mut u = sh.user_data();
+            let e = u.entry(name).or_default();
+            if let Some(s) = body.get("status") {
+                let s = s.as_str().unwrap_or("");
+                if !s.is_empty() && !STATUSES.contains(&s) {
+                    return Err("Bad status".into());
+                }
+                e.status = (!s.is_empty()).then(|| s.to_string());
+            }
+            if let Some(f) = body.get("favorite") {
+                e.favorite = Some(f.as_bool().unwrap_or(false));
+            }
+            if let Some(h) = body.get("hidden") {
+                e.hidden = Some(h.as_bool().unwrap_or(false));
+            }
+            sh.save_user_data(&u);
+            let mut core = sh.core.lock().unwrap();
+            sh.rebuild(&mut core);
+            Ok(core.data.clone())
+        }
+        _ => Err("Not found".into()),
+    }
+}
+
+fn launch(exe: &str) -> std::io::Result<()> {
+    let p = Path::new(exe);
+    if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(p).spawn()?;
+    } else {
+        let mut c = std::process::Command::new(p);
+        if let Some(dir) = p.parent() {
+            c.current_dir(dir);
+        }
+        c.spawn()?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Option<String> {
+    let picked = app.dialog().file().set_title("Choose a folder with games").blocking_pick_folder()?;
+    picked.into_path().ok().map(|p| p.to_string_lossy().to_string())
+}
+
+// ------------------------------------------------------------------ app
+
+/// Serves covers/<file> from the app data folder to the window ("covers" protocol).
+fn covers_response(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
+    let name = urlencoding::decode(path.trim_start_matches('/')).map(|s| s.into_owned()).unwrap_or_default();
+    let ok_name = regex::Regex::new(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(jpg|png)$").unwrap();
+    let not_found = || Response::builder().status(StatusCode::NOT_FOUND).body(vec![]).unwrap();
+    if !ok_name.is_match(&name) {
+        return not_found();
+    }
+    let Some(sh) = app.try_state::<Arc<Shared>>() else { return not_found() };
+    match fs::read(sh.dir.join("covers").join(&name)) {
+        Ok(bytes) => Response::builder()
+            .header(header::CONTENT_TYPE, if name.ends_with(".png") { "image/png" } else { "image/jpeg" })
+            .header(header::CACHE_CONTROL, "max-age=86400")
+            .body(bytes)
+            .unwrap(),
+        Err(_) => not_found(),
+    }
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open GhostPlay", true, None::<&str>)?;
+    let scan = MenuItem::with_id(app, "scan", "Scan for new games", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quit GhostPlay", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &scan, &quit_item])?;
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip("GhostPlay")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, e| match e.id.as_ref() {
+            "open" => show_main(app),
+            "scan" => {
+                if let Some(sh) = app.try_state::<Arc<Shared>>() {
+                    sh.wake();
+                }
+            }
+            "quit" => quit(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, e| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .register_uri_scheme_protocol("covers", |ctx, req| covers_response(ctx.app_handle(), req.uri().path()))
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            fs::create_dir_all(dir.join("covers"))?;
+            let first_run = !dir.join("config.json").exists();
+            let cfg: Config = if first_run {
+                let c = Config::default();
+                write_json(&dir.join("config.json"), &c)?;
+                c
+            } else {
+                read_json(&dir.join("config.json")).unwrap_or_default()
+            };
+            // Debug builds never register themselves to start at sign-in.
+            if first_run && cfg.start_at_login && !cfg!(debug_assertions) {
+                let _ = app.autolaunch().enable();
+            }
+            let reg = read_json(&dir.join("games.json")).unwrap_or_default();
+            let (tx, rx) = mpsc::channel();
+            let sh = Arc::new(Shared {
+                dir: dir.clone(),
+                core: Mutex::new(Core { cfg, games: vec![], reg, live: BTreeMap::new(), data: json!({ "games": [], "sessions": [], "statuses": STATUSES }), known: Default::default() }),
+                wake: Mutex::new(tx),
+            });
+            log(&dir, "GhostPlay started");
+            tracker::close_old_sessions(&sh);
+            {
+                let mut core = sh.core.lock().unwrap();
+                sh.rebuild(&mut core);
+            }
+            app.manage(sh.clone());
+            setup_tray(app)?;
+            let handle = app.handle().clone();
+            std::thread::spawn(move || tracker::run(handle, sh, rx));
+            // Started at sign-in: stay in the tray. Started by the user: show the window.
+            if !std::env::args().any(|a| a == "--hidden") {
+                show_main(app.handle());
+            }
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            // Closing the window keeps GhostPlay running in the tray, so play time still counts.
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                api.prevent_close();
+                let _ = w.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![api, pick_folder])
+        .build(tauri::generate_context!())
+        .expect("error while starting GhostPlay");
+
+    app.run(|app, e| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = e {
+            show_main(app);
+        }
+        let _ = (app, &e);
+    });
+}
