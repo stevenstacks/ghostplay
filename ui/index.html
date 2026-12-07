@@ -6,7 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#12151b">
 <script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get("theme") || localStorage.getItem("ghostplay.theme") || "slime";
-if (!["slime","halloween","witchcraft"].includes(document.documentElement.dataset.theme)) document.documentElement.dataset.theme = document.documentElement.dataset.theme === "witch-dark" ? "witchcraft" : "slime";</script>
+if (!["slime","halloween","witchcraft"].includes(document.documentElement.dataset.theme)) document.documentElement.dataset.theme = document.documentElement.dataset.theme === "witch-dark" ? "witchcraft" : "slime";
+{ const w = +localStorage.getItem("ghostplay.sideWidth"); if (w >= 250 && w <= 520) document.documentElement.style.setProperty("--side-w", w + "px"); }</script>
 <style>
   :root {
     /* Theme "Slime" (default). Every color in the page comes from these variables. */
@@ -28,7 +29,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
-         display: grid; grid-template-columns: 290px 1fr; overflow: hidden; user-select: none; }
+         display: grid; grid-template-columns: var(--side-w, 290px) 1fr; overflow: hidden; user-select: none; }
   input, select, button { font: inherit; color: inherit; }
   /* Lucide icons (ISC license, see app/LICENSE-lucide.txt) */
   .i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
@@ -75,7 +76,12 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .card-head h3 { margin: 0; }
   .check { display: flex; align-items: center; gap: 10px; margin-top: 10px; cursor: pointer; }
   .check input { width: 16px; height: 16px; accent-color: var(--accent); }
-  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; position: relative; }
+  /* Drag the right edge of the sidebar to change its width; double-click to reset. */
+  .resizer { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 30; }
+  .resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .15s; }
+  .resizer:hover::after, body.resizing .resizer::after { background: var(--accent, #7ee05a); }
+  body.resizing, body.resizing * { cursor: col-resize !important; }
   /* Creepster (SIL OFL, see app/LICENSE-Creepster-OFL.txt): Halloween font for the app name and page titles */
   @font-face { font-family: "Creepster"; src: url("/app/Creepster-latin.woff2") format("woff2"); font-display: swap; }
   .spooky { font-family: "Creepster", "Segoe UI", sans-serif; font-weight: 400; }
@@ -244,11 +250,12 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
            opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
   .toast.on { opacity: 1; }
   .banner { background: #3a1d1d; color: #ffb4b4; padding: 10px 40px; display: none; }
-  @media (max-width: 1000px) { .cols, .two { grid-template-columns: 1fr; } body { grid-template-columns: 230px 1fr; } }
+  @media (max-width: 1000px) { .cols, .two { grid-template-columns: 1fr; } body { grid-template-columns: min(var(--side-w, 290px), 260px) 1fr; } }
 </style>
 </head>
 <body>
 <aside>
+  <div class="resizer" id="resizer" title="Drag to resize. Double-click to reset."></div>
   <div class="brand">
     <img class="brand-ghost" src="/app/logo-icon.png?v=4" srcset="/app/logo-icon.png?v=4 1x, /app/logo-icon-2x.png?v=4 2x" width="51" height="58" alt="">
     <picture><source media="(max-width: 1000px)" srcset="/app/logo-text-sm.png?v=4 1x, /app/logo-text-sm-2x.png?v=4 2x"><img class="brand-text" src="/app/logo-text.png?v=4" srcset="/app/logo-text.png?v=4 1x, /app/logo-text-2x.png?v=4 2x" width="170" height="56" alt="GhostPlay"></picture>
@@ -335,7 +342,7 @@ const ICONS = {
   "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   "star": '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
   "folder-open": '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
-  "image": '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  "ellipsis": '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   "play": '<polygon points="6 3 20 12 6 21 6 3"/>',
   "eye": '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   "eye-off": '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
@@ -475,7 +482,7 @@ function detail(g) {
           <div class="actions">${btn} ${statusSel}
             <button class="ghost ${g.favorite ? "fav" : ""}" data-act="fav" title="${g.favorite ? "Remove from favorites" : "Add to favorites"}">${icon("star", g.favorite ? "filled" : "")}</button>
             ${g.installed ? `<button class="ghost" data-act="folder" title="Open folder: ${esc(g.folder)}">${icon("folder-open")}</button>` : ""}
-            <span class="artwrap"><button class="ghost" data-act="art" title="Change poster or banner">${icon("image")}</button>
+            <span class="artwrap"><button class="ghost" data-act="art" title="More options">${icon("ellipsis")}</button>
               ${artMenuOpen ? `<div class="artmenu">
                 <button data-act="art-cover">Change poster…</button>
                 <button data-act="art-hero">Change banner…</button>
@@ -821,6 +828,23 @@ window.addEventListener("hashchange", () => { readHash(); render(); });
   if (L) { $("fStatus").innerHTML += L.statuses.map(s => `<option>${esc(s)}</option>`).join(""); $("fStatus").value = ui.status; render(); }
   T.event.listen("data-changed", refresh);
   setInterval(refresh, 60000);
+})();
+
+// Sidebar width: drag the right edge (250–520 px), double-click to reset. Saved in localStorage.
+(() => {
+  const r = $("resizer"), root = document.documentElement, MIN = 250, MAX = 520, DEF = 290;
+  const setW = w => { root.style.setProperty("--side-w", w + "px"); return w; };
+  r.addEventListener("pointerdown", e => {
+    e.preventDefault(); r.setPointerCapture(e.pointerId); document.body.classList.add("resizing");
+    let w = Math.round(r.parentElement.getBoundingClientRect().width);
+    const move = ev => { w = setW(Math.round(Math.min(MAX, Math.max(MIN, ev.clientX)))); };
+    const up = () => {
+      r.removeEventListener("pointermove", move); r.removeEventListener("pointerup", up);
+      document.body.classList.remove("resizing"); localStorage.setItem("ghostplay.sideWidth", w);
+    };
+    r.addEventListener("pointermove", move); r.addEventListener("pointerup", up);
+  });
+  r.addEventListener("dblclick", () => { setW(DEF); localStorage.removeItem("ghostplay.sideWidth"); });
 })();
 </script>
 </body>
