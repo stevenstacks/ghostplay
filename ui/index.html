@@ -167,6 +167,10 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
 
   /* Detail */
   .hero { position: relative; height: 380px; background: #151820 center/cover no-repeat; }
+  /* No banner art (games outside Steam): a blurred, darker copy of the cover fills the banner */
+  .hero.from-cover { overflow: hidden; }
+  .hero.from-cover::before { content: ""; position: absolute; inset: -40px; background: var(--hero-img) center 30%/cover no-repeat;
+    filter: blur(28px) brightness(.55) saturate(1.2); transform: scale(1.08); }
   .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(var(--fade-rgb),.1) 0%, rgba(var(--fade-rgb),.35) 55%, var(--bg) 100%); }
   .back { position: absolute; top: 16px; left: 20px; z-index: 2; background: rgba(var(--fade-rgb),.7); color: var(--text); border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
   .back:hover { background: rgba(var(--fade-rgb),.9); }
@@ -454,7 +458,7 @@ function detail(g) {
   const hist = L.sessions.filter(s => s.game === g.name).slice(-10).reverse();
 
   return `
-    <div class="hero" style="${m.hero ? `background-image:url('${esc(fileUrl(m.hero))}')` : ""}">
+    <div class="hero${!m.hero && g.cover ? " from-cover" : ""}" style="${m.hero ? `background-image:url('${esc(fileUrl(m.hero))}')` : g.cover ? `--hero-img:url('${esc(fileUrl(g.cover))}')` : ""}">
       <button class="back" data-act="back">${icon("arrow-left", "sm")}Library</button>
       ${m.logo ? `<img class="logo" src="${esc(fileUrl(m.logo))}" alt="${esc(g.name)}">` : `<h1>${esc(g.name)}</h1>`}
     </div>
