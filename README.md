@@ -77,6 +77,8 @@ GhostPlay gets covers, artwork and game details from the public Steam store. It 
 
 For a game that is not on Steam, GhostPlay gets the box art and description from Wikipedia, and the developer, publisher, release date, genres and review score from Wikidata. No account or API key is needed.
 
+**Your own images:** on a game page, click the image button to pick your own poster or banner (JPG or PNG). "Reset" goes back to the fetched image. A banner looks best at 1920 pixels wide or more.
+
 **Emulators:** when the emulator is inside the game folder, play time counts like for any other game. For Cemu (Wii U), the Play button starts the game directly (`Cemu.exe -g <game>`). For other emulators, set `launchExe` and `launchArgs`.
 
 ## Your data

@@ -192,6 +192,41 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             app.opener().open_path(f, None::<&str>).map_err(|e| e.to_string())?;
             Ok(json!({ "ok": true }))
         }
+        "/api/art" => {
+            // The user's own poster ("cover") or banner ("hero"): pick an image, or reset to the fetched one.
+            let kind = match body["kind"].as_str() {
+                Some(k @ ("cover" | "hero")) => k,
+                _ => return Err("Bad image kind".into()),
+            };
+            let new_file = if body["reset"].as_bool().unwrap_or(false) {
+                None
+            } else {
+                let title = if kind == "cover" { "Choose a poster image" } else { "Choose a banner image" };
+                let app2 = app.clone();
+                let picked = tauri::async_runtime::spawn_blocking(move || {
+                    app2.dialog().file().set_title(title).add_filter("Images", &["jpg", "jpeg", "png"]).blocking_pick_file()
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+                let Some(src) = picked.and_then(|p| p.into_path().ok()) else { return Ok(sh.core.lock().unwrap().data.clone()) };
+                Some(save_custom_image(&sh.dir, &name, kind, &src)?)
+            };
+            let mut u = sh.user_data();
+            let e = u.entry(name.clone()).or_default();
+            let slot = if kind == "cover" { &mut e.cover } else { &mut e.hero };
+            if let Some(old) = slot.take() {
+                if old.starts_with("covers/custom-") {
+                    let _ = fs::remove_file(sh.dir.join(&old));
+                }
+            }
+            let action = if new_file.is_some() { "set" } else { "reset" };
+            *slot = new_file;
+            sh.save_user_data(&u);
+            log(&sh.dir, &format!("Custom {}: {name} {action}", if kind == "cover" { "poster" } else { "banner" }));
+            let mut core = sh.core.lock().unwrap();
+            sh.rebuild(&mut core);
+            Ok(core.data.clone())
+        }
         "/api/set" => {
             let mut u = sh.user_data();
             let e = u.entry(name).or_default();
@@ -283,6 +318,30 @@ fn launch(exe: &str, args: Option<&str>) -> std::io::Result<()> {
         c.spawn()?;
     }
     Ok(())
+}
+
+/// Copy a picked JPEG or PNG into covers/ as custom-<game>_<kind>-<time>.<ext>.
+/// The time in the name makes the window load the new image at once.
+fn save_custom_image(dir: &Path, name: &str, kind: &str, src: &Path) -> Result<String, String> {
+    let bytes = fs::read(src).map_err(|e| format!("Could not read the image: {e}"))?;
+    if bytes.len() > 30 * 1024 * 1024 {
+        return Err("The image is too large (max 30 MB).".into());
+    }
+    let ext = if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "jpg"
+    } else if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "png"
+    } else {
+        return Err("Use a JPG or PNG image.".into());
+    };
+    let mut slug: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    while slug.contains("--") {
+        slug = slug.replace("--", "-");
+    }
+    let slug: String = slug.trim_matches('-').chars().take(40).collect();
+    let file = format!("custom-{slug}_{kind}-{}.{ext}", chrono::Local::now().format("%Y%m%d%H%M%S"));
+    fs::write(dir.join("covers").join(&file), bytes).map_err(|e| format!("Could not save the image: {e}"))?;
+    Ok(format!("covers/{file}"))
 }
 
 #[tauri::command]

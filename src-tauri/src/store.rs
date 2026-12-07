@@ -148,6 +148,12 @@ pub struct UserEntry {
     pub favorite: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,
+    /// Poster (cover) the user picked: covers/custom-....jpg|png. Used before the fetched cover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+    /// Banner the user picked. Used before the fetched banner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hero: Option<String>,
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }

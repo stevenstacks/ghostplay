@@ -89,7 +89,7 @@ impl Shared {
     pub fn rebuild(&self, core: &mut Core) {
         let user = self.user_data();
         let sessions = read_sessions(&self.file("sessions.csv"));
-        let (data, known) = build_data(core, &user, &sessions);
+        let (data, known) = build_data(&self.dir, core, &user, &sessions);
         core.data = data;
         core.known = known;
     }
@@ -246,7 +246,7 @@ fn running_games(sys: &mut System, games: &[Game], ignore: Option<&Regex>) -> Ha
 }
 
 /// Data for the window: one entry per game ever found or played, plus all sessions.
-fn build_data(core: &Core, user: &UserData, sessions: &[Session]) -> (Value, HashSet<String>) {
+fn build_data(dir: &Path, core: &Core, user: &UserData, sessions: &[Session]) -> (Value, HashSet<String>) {
     let now = now();
     let mut names: Vec<String> = core.reg.keys().cloned().chain(sessions.iter().map(|s| s.game.clone())).collect();
     names.sort_by_key(|n| n.to_lowercase());
@@ -267,13 +267,24 @@ fn build_data(core: &Core, user: &UserData, sessions: &[Session]) -> (Value, Has
         let g = core.games.iter().find(|g| &g.name == n);
         let r = core.reg.get(n);
         let u = user.get(n);
+        let custom_cover = u.and_then(|u| u.cover.clone()).filter(|c| dir.join(c).exists());
+        let custom_hero = u.and_then(|u| u.hero.clone()).filter(|c| dir.join(c).exists());
+        let mut meta = r.and_then(|r| r.meta.clone());
+        if let Some(h) = &custom_hero {
+            let m = meta.get_or_insert_with(|| json!({}));
+            if let Some(o) = m.as_object_mut() {
+                o.insert("hero".into(), json!(h));
+            }
+        }
         let can_launch = g.is_some() && (r.and_then(|r| r.exe.as_ref()).is_some() || core.cfg.launch_exe.contains_key(n));
         games.push(json!({
             "name": n,
             "folder": g.map(|g| g.folder.clone()).or_else(|| r.and_then(|r| r.folder.clone())),
             "installed": g.is_some(),
-            "cover": r.and_then(|r| r.cover.clone()),
-            "meta": r.and_then(|r| r.meta.clone()),
+            "cover": custom_cover.clone().or_else(|| r.and_then(|r| r.cover.clone())),
+            "meta": meta,
+            "customCover": custom_cover.is_some(),
+            "customHero": custom_hero.is_some(),
             "canLaunch": can_launch,
             "minutes": (minutes * 10.0).round() / 10.0,
             "sessions": mine.len() + live.is_some() as usize,
