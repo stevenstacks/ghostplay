@@ -53,7 +53,7 @@ jobs:
             echo 'body<<EOF_NOTES'
             echo "$notes"
             echo
-            echo 'Download the .exe or .msi (Windows) or the .dmg (macOS) below. All changes: https://ghostplay.eaiku.com/#updates'
+            echo 'Download the .exe or .msi (Windows) or the .dmg (macOS) below. All changes: https://ghostplay.eaiku.com/updates.html'
             echo 'EOF_NOTES'
           } >> "$GITHUB_OUTPUT"
       # Signs the installers for the in-app updater and adds latest.json to the release.

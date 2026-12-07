@@ -47,7 +47,7 @@ From version 0.3.1, GhostPlay tells you when a new version is out. Select **Down
 - Each update is signed. GhostPlay installs it only when the signature matches the public key built into the app.
 - Version 0.2.x has no updater: download 0.3.1 once by hand.
 
-The list of changes is on [ghostplay.eaiku.com](https://ghostplay.eaiku.com/#updates) (source: `docs/updates.json`).
+The list of changes is on [ghostplay.eaiku.com](https://ghostplay.eaiku.com/updates.html) (source: `docs/updates.json`).
 
 ## Add a new game
 
