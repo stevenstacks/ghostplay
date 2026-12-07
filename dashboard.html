@@ -190,7 +190,8 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .row:last-child { border-bottom: 0; }
   .row > span:first-child { color: var(--muted); }
   .tags { display: flex; gap: 6px; flex-wrap: wrap; }
-  .tag { background: var(--sel); border-radius: 99px; padding: 1px 10px; font-size: 12px; }
+  .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 10px; line-height: 1; background: var(--sel); border-radius: 99px; font-size: 12px; }
+  .row:has(.tags) > span:first-child { line-height: 22px; }   /* label lines up with the first row of pills */
   .mc { display: inline-block; min-width: 34px; text-align: center; font-weight: 700; border-radius: 6px; padding: 1px 6px; color: #0b1a0b; }
   table { width: 100%; border-collapse: collapse; }
   td, th { padding: 8px 0; border-bottom: 1px solid var(--line); text-align: left; }
