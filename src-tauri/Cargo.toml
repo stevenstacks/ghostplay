@@ -1,6 +1,6 @@
 [package]
 name = "ghostplay"
-version = "0.3.1"
+version = "0.3.2"
 description = "Game library and play-time tracker for PC games outside Steam"
 edition = "2021"
 license = ""
@@ -35,6 +35,16 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# Quick local test builds: cargo build --profile fast (seconds after the first build).
+# Releases still use the small, fully optimized release profile above.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 256
+incremental = true
+opt-level = 1
+strip = false
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101.0", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }

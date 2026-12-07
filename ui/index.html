@@ -135,6 +135,9 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .foot { border-top: 1px solid var(--line); padding: 12px 16px; color: var(--muted); font-size: 12px; display: grid; gap: 6px; }
   .foot b { color: var(--text); font-weight: 600; }
   .foot label { cursor: pointer; }
+  .foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ver { background: none; border: 0; padding: 0; color: var(--muted); opacity: .7; font: inherit; font-size: 11px; cursor: pointer; }
+  .ver:hover { color: var(--accent); opacity: 1; text-decoration: underline; }
   .theme-top { position: fixed; top: 16px; right: 30px; z-index: 40; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 0 0 12px; font-size: 13px;
                background: rgba(var(--fade-rgb),.7); border: 0; border-radius: 8px; color: var(--text); cursor: pointer; }
   /* Custom dropdown menu: replaces the native option popup (Windows ignores theme colors there) */
@@ -294,7 +297,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   </div>
   <div class="list" id="list"></div>
   <div class="foot">
-    <div><b id="fGames">0</b> games · <b id="fHours">0</b> hours</div>
+    <div class="foot-row"><span><b id="fGames">0</b> games · <b id="fHours">0</b> hours</span><button class="ver" id="appVer" title="See what is new in each version"></button></div>
     <label id="hidWrap"><input type="checkbox" id="showHidden"> Show hidden (<span id="hidCount">0</span>)</label>
   </div>
 </aside>
@@ -849,6 +852,8 @@ window.addEventListener("hashchange", () => { readHash(); render(); });
   if (L) { $("fStatus").innerHTML += L.statuses.map(s => `<option>${esc(s)}</option>`).join(""); $("fStatus").value = ui.status; render(); }
   T.event.listen("data-changed", refresh);
   setInterval(refresh, 60000);
+  api("/api/settings").then(s => { $("appVer").textContent = "v" + s.version; }).catch(() => {});
+  $("appVer").addEventListener("click", () => api("/api/whats-new").catch(e => toast(e.message)));
   setTimeout(() => checkUpdate(false), 10000);              // soon after start
   setInterval(() => checkUpdate(false), 6 * 3600 * 1000);   // and while it runs
 })();

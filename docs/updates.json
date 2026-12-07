@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.3.2",
+    "date": "2026-12-07",
+    "title": "Version number in the app",
+    "items": [
+      "The version number now shows at the bottom of the sidebar. Click it to see what's new."
+    ]
+  },
+  {
     "version": "0.3.1",
     "date": "2026-12-07",
     "title": "Automatic updates and more game details",

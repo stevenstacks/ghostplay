@@ -141,6 +141,11 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
         "/api/data" => return Ok(sh.core.lock().unwrap().data.clone()),
         "/api/settings" => return Ok(settings_json(&app, &sh)),
         "/api/folders" => return change_folders(&app, &sh, &body),
+        "/api/whats-new" => {
+            // A fixed address only: the What's new page on the GhostPlay website.
+            app.opener().open_url("https://ghostplay.eaiku.com/updates.html", None::<&str>).map_err(|e| e.to_string())?;
+            return Ok(json!({ "ok": true }));
+        }
         "/api/scan" => {
             sh.wake();
             return Ok(json!({ "ok": true }));
