@@ -434,6 +434,9 @@ pub fn end_all_sessions(sh: &Shared) {
     }
 }
 
+/// Seconds between quick checks while a game runs.
+const QUICK_SECONDS: u64 = 5;
+
 pub fn run(app: AppHandle, sh: Arc<Shared>, rx: Receiver<()>) {
     let mut sys = match System::new() {
         Ok(s) => s,
@@ -443,14 +446,29 @@ pub fn run(app: AppHandle, sh: Arc<Shared>, rx: Receiver<()>) {
         }
     };
     let mut tried = HashSet::new();
+    tick(&app, &sh, &mut sys, &mut tried);
+    let mut last_full = now();
     loop {
-        tick(&app, &sh, &mut sys, &mut tried);
-        let poll = sh.core.lock().map(|c| c.cfg.poll()).unwrap_or(60);
-        match rx.recv_timeout(Duration::from_secs(poll)) {
-            Ok(()) | Err(RecvTimeoutError::Timeout) => {
-                while rx.try_recv().is_ok() {} // several wake-ups count as one
+        // While a game runs, check every 5 seconds whether it still runs, so the end of a session
+        // shows up fast. This quick check only compares names; the full check (save, refresh the
+        // window) runs when a game starts or stops, when woken, or every pollSeconds.
+        let (poll, playing, games, ignore) = {
+            let c = sh.core.lock().unwrap();
+            (c.cfg.poll(), c.live.keys().cloned().collect::<HashSet<String>>(), c.games.clone(), ignore_regex(&c.cfg))
+        };
+        let wait = if playing.is_empty() { poll } else { QUICK_SECONDS.min(poll) };
+        match rx.recv_timeout(Duration::from_secs(wait)) {
+            Ok(()) => while rx.try_recv().is_ok() {}, // several wake-ups count as one
+            Err(RecvTimeoutError::Timeout) => {
+                // Wall clock, so time asleep counts too: after a sleep the full check runs at once.
+                let due = (now() - last_full).num_seconds() >= poll as i64;
+                if !playing.is_empty() && !due && running_games(&mut sys, &games, ignore.as_ref()) == playing {
+                    continue;
+                }
             }
             Err(RecvTimeoutError::Disconnected) => break,
         }
+        tick(&app, &sh, &mut sys, &mut tried);
+        last_full = now();
     }
 }

@@ -171,7 +171,11 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
         "/api/launch" => {
             let exe = launch_exe.or(entry.exe).filter(|x| Path::new(x).exists()).ok_or("No exe found for this game.")?;
             log(&sh.dir, &format!("Launch: {name} -> {exe}"));
-            launch(&exe).map_err(|e| format!("Could not start the game: {e}"))?;
+            let exe2 = exe.clone();
+            tauri::async_runtime::spawn_blocking(move || launch(&exe2))
+                .await
+                .map_err(|e| e.to_string())?
+                .map_err(|e| format!("Could not start the game: {e}"))?;
             // Check soon, so the window shows "Playing".
             let sh2 = sh.inner().clone();
             std::thread::spawn(move || {
@@ -210,6 +214,31 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
     }
 }
 
+/// Start a game. Windows: through the shell (like a double-click in Explorer), so a game set to
+/// "Run as administrator" shows the admin prompt instead of failing. The game folder is the working folder.
+#[cfg(windows)]
+fn launch(exe: &str) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let p = Path::new(exe);
+    let file = wide(p.as_os_str());
+    let dir = p.parent().map(|d| wide(d.as_os_str()));
+    let verb = wide(std::ffi::OsStr::new("open"));
+    // SAFETY: all strings are NUL-terminated UTF-16 buffers that live until the call returns.
+    let r = unsafe {
+        ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()), SW_SHOWNORMAL)
+    };
+    // A value above 32 means success. 5 = access denied (the user said No to the admin prompt).
+    match r as isize {
+        n if n > 32 => Ok(()),
+        5 => Err(std::io::Error::other("the admin prompt was cancelled")),
+        n => Err(std::io::Error::other(format!("Windows error {n}"))),
+    }
+}
+
+#[cfg(not(windows))]
 fn launch(exe: &str) -> std::io::Result<()> {
     let p = Path::new(exe);
     if cfg!(target_os = "macos") {

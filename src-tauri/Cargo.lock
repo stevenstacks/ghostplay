@@ -1273,6 +1273,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "ureq",
  "urlencoding",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
