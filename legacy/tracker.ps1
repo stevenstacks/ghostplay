@@ -70,11 +70,10 @@ function Find-AppId($name, $folder, $cfg) {
     }
     if ($folder -and (Test-Path $folder)) {
         $files = Get-ChildItem $folder -Recurse -Depth 2 -File -ErrorAction SilentlyContinue |
-                 Where-Object { $_.Name -match '^(steam_appid\.txt|steam_emu\.ini|steam_api.*\.ini|cream_api\.ini)$' }
+                 Where-Object { $_.Name -eq 'steam_appid.txt' }
         foreach ($f in $files) {
             $txt = Get-Content $f.FullName -Raw -ErrorAction SilentlyContinue
-            if ($f.Name -eq 'steam_appid.txt' -and $txt -match '^\s*(\d+)') { return $Matches[1] }
-            if ($txt -match '(?im)^\s*app_?id\s*=\s*(\d+)') { return $Matches[1] }
+            if ($txt -match '^\s*(\d+)') { return $Matches[1] }
         }
     }
     $term = [uri]::EscapeDataString($name)

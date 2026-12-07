@@ -34,14 +34,9 @@ fn get_bytes(url: &str) -> Option<Vec<u8>> {
     (buf.len() > 500).then_some(buf)
 }
 
-/// Files that cracked or DRM-free copies often keep next to the game, with the Steam app ID inside.
+/// steam_appid.txt: a Steamworks file that many games keep next to the exe, with the Steam app ID inside.
 fn app_id_from_files(folder: &Path) -> Option<String> {
-    let id_line = Regex::new(r"(?im)^\s*app_?id\s*=\s*(\d+)").unwrap();
     let first_num = Regex::new(r"^\s*(\d+)").unwrap();
-    let wanted = |n: &str| {
-        let n = n.to_lowercase();
-        n == "steam_appid.txt" || n == "steam_emu.ini" || n == "cream_api.ini" || (n.starts_with("steam_api") && n.ends_with(".ini"))
-    };
     let mut dirs = vec![(folder.to_path_buf(), 0)];
     while let Some((dir, depth)) = dirs.pop() {
         let Ok(rd) = fs::read_dir(&dir) else { continue };
@@ -54,16 +49,11 @@ fn app_id_from_files(folder: &Path) -> Option<String> {
                 continue;
             }
             let name = e.file_name().to_string_lossy().to_string();
-            if !wanted(&name) {
+            if !name.eq_ignore_ascii_case("steam_appid.txt") {
                 continue;
             }
             let Ok(text) = fs::read_to_string(&p) else { continue };
-            if name.eq_ignore_ascii_case("steam_appid.txt") {
-                if let Some(c) = first_num.captures(&text) {
-                    return Some(c[1].to_string());
-                }
-            }
-            if let Some(c) = id_line.captures(&text) {
+            if let Some(c) = first_num.captures(&text) {
                 return Some(c[1].to_string());
             }
         }

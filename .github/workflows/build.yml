@@ -1,7 +1,8 @@
 name: Build
 
-# Builds the Windows installer (.msi, .exe) and the macOS app (.dmg) and puts them in a draft release.
-# Run it from the Actions tab, or push a tag such as v0.2.0.
+# Builds the Windows installers (.msi, .exe) and the macOS app (.dmg) and puts them in a draft release.
+# Only people with write access to this repo can start it: from the Actions tab, or by a pushed tag such as v0.2.0.
+# Pull requests and forks cannot start it here.
 on:
   workflow_dispatch:
   push:
@@ -10,8 +11,14 @@ on:
 permissions:
   contents: write
 
+# A new run stops an older run of the same branch or tag.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -22,19 +29,23 @@ jobs:
             args: "--target universal-apple-darwin"
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Each action is locked to one commit, so a changed tag cannot change what runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
           targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: GhostPlay v__VERSION__
-          releaseBody: Download the .msi (Windows) or the .dmg (macOS) below.
+          releaseBody: Download the .msi or .exe (Windows) or the .dmg (macOS) below.
           releaseDraft: true
           args: ${{ matrix.args }}
