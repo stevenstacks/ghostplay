@@ -7,7 +7,8 @@
       "The update window now lists the changes of every version you missed, newest first.",
       "The version number now shows at the bottom of the sidebar. Click it to see what's new.",
       "Newer Steam games now get their cover and banner too.",
-      "Long genre names no longer break the layout of the Info panel."
+      "Long genre names no longer break the layout of the Info panel.",
+      "Banners now fill the full width of the window, with a thin floating scrollbar."
     ]
   },
   {

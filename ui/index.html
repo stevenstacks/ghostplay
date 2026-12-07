@@ -154,7 +154,14 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .theme-top select { background-color: transparent; border: 0; padding: 0 8px; height: 32px; font-size: 13px; outline: none; color: var(--text); }
 
   /* ---------- Main ---------- */
-  main { overflow-y: auto; min-height: 0; position: relative; scrollbar-gutter: stable; }
+  /* The main area has no space for a scrollbar, so banners fill the full width. A thin floating
+     scrollbar (.vthumb) lies over the content instead. */
+  main { overflow-y: auto; min-height: 0; position: relative; scrollbar-width: none; }
+  main::-webkit-scrollbar { display: none; }
+  .vthumb { position: fixed; width: 6px; border-radius: 6px; background: var(--scroll); opacity: 0; z-index: 60; cursor: default;
+            transition: opacity .3s, width .15s; }
+  .vthumb.on { opacity: 1; }
+  .vthumb:hover, .vthumb.drag { width: 8px; background: var(--muted); }
   .page { padding: 32px 40px 48px; }
   .page h1 { margin: 0 0 6px; font: 400 34px/1.2 "Creepster", "Segoe UI", sans-serif; letter-spacing: 2px; }
   .sub { color: var(--muted); margin-bottom: 24px; }
@@ -935,6 +942,42 @@ function showUpdate(u) {
     }
   };
 }
+
+// Floating scrollbar for the main area: shows while scrolling or near the right edge; can be dragged.
+(() => {
+  const m = $("main"), t = document.createElement("div");
+  t.className = "vthumb"; document.body.append(t);
+  let hideTimer = 0, drag = null;
+  const place = () => {
+    const r = m.getBoundingClientRect(), h = m.clientHeight, sh = m.scrollHeight;
+    if (sh <= h + 1) { t.hidden = true; return; }
+    t.hidden = false;
+    const th = Math.max(40, h * h / sh);
+    t.style.height = th + "px";
+    t.style.top = (r.top + 2 + (h - th - 4) * (m.scrollTop / (sh - h))) + "px";
+    t.style.right = (window.innerWidth - r.right + 3) + "px";
+  };
+  const show = () => {
+    place(); t.classList.add("on"); clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => { if (!drag && !t.matches(":hover")) t.classList.remove("on"); }, 1000);
+  };
+  m.addEventListener("scroll", show, { passive: true });
+  m.addEventListener("mousemove", e => { if (m.getBoundingClientRect().right - e.clientX < 28) show(); });
+  t.addEventListener("mouseleave", show);
+  new ResizeObserver(place).observe(m);
+  new MutationObserver(place).observe($("view"), { childList: true, subtree: true });
+  window.addEventListener("resize", place);
+  t.addEventListener("pointerdown", e => {
+    e.preventDefault(); t.setPointerCapture(e.pointerId);
+    drag = { y: e.clientY, s: m.scrollTop }; t.classList.add("on", "drag");
+  });
+  t.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const h = m.clientHeight, sh = m.scrollHeight, th = t.offsetHeight;
+    m.scrollTop = drag.s + (e.clientY - drag.y) * (sh - h) / Math.max(1, h - th);
+  });
+  t.addEventListener("pointerup", () => { drag = null; t.classList.remove("drag"); show(); });
+})();
 
 // Sidebar width: drag the right edge (250–520 px), double-click to reset. Saved in localStorage.
 (() => {
