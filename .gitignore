@@ -16,3 +16,14 @@ __pycache__/
 # Tauri build output
 src-tauri/target/
 src-tauri/gen/
+
+# Never commit secrets: signing keys, certificates, environment files
+*.key
+*.pem
+*.pfx
+*.p12
+.env
+.env.*
+# Backups of personal data files
+*.bak
+*.bak-*
