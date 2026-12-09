@@ -224,6 +224,8 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
 
   /* Grid */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; }
+  .grid-section { display: flex; align-items: center; gap: 14px; margin: 32px 0 22px; }
+  .grid-section::after { content: ""; flex: 1; height: 1px; background: var(--line); }
   .gcard { cursor: pointer; }
   .gcover { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
             font-size: 34px; font-weight: 700; color: #111; box-shadow: 0 6px 18px rgba(0,0,0,.45); transition: transform .15s, box-shadow .15s; }
@@ -631,14 +633,18 @@ function render() {
 
 function gridPage(games) {
   if (!games.length) return `<div class="empty"><div>${emptyHtml()}</div></div>`;
+  const cards = items => items.map(g => `
+    <div class="gcard ${g.hidden || !g.installed ? "dim" : ""}" data-name="${esc(g.name)}" title="${esc(g.name)}">
+      ${art(g, "gcover", `<div class="gbadges"><span>${g.playing ? '<span class="pill"><span class="dot"></span>Playing</span>' : ""}</span>
+        <span>${g.favorite ? `<span class="pill star">${icon("star", "sm filled")}</span>` : ""}</span></div>`)}
+      <div class="gname">${esc(g.name)}</div>
+      <div class="gmeta">${g.minutes ? hours(g.minutes) + " h" : "Not played"} · ${esc(statusOf(g))}${g.installed ? "" : " · Uninstalled"}</div>
+    </div>`).join("");
+  const uninstalled = ui.scope === "all" ? games.filter(g => !g.installed) : [];
+  const primary = uninstalled.length ? games.filter(g => g.installed) : games;
   return `<div class="page"><h1>Library</h1><div class="sub">${games.length} game${games.length === 1 ? "" : "s"}</div>
-    <div class="grid">${games.map(g => `
-      <div class="gcard ${g.hidden || !g.installed ? "dim" : ""}" data-name="${esc(g.name)}" title="${esc(g.name)}">
-        ${art(g, "gcover", `<div class="gbadges"><span>${g.playing ? '<span class="pill"><span class="dot"></span>Playing</span>' : ""}</span>
-          <span>${g.favorite ? `<span class="pill star">${icon("star", "sm filled")}</span>` : ""}</span></div>`)}
-        <div class="gname">${esc(g.name)}</div>
-        <div class="gmeta">${g.minutes ? hours(g.minutes) + " h" : "Not played"} · ${esc(statusOf(g))}${g.installed ? "" : " · Uninstalled"}</div>
-      </div>`).join("")}</div></div>`;
+    ${primary.length ? `<div class="grid">${cards(primary)}</div>` : ""}
+    ${uninstalled.length ? `<h2 class="grid-section">Uninstalled</h2><div class="grid">${cards(uninstalled)}</div>` : ""}</div>`;
 }
 
 function detail(g) {
