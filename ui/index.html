@@ -265,7 +265,14 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .modal-bg { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
   .modal { width: min(500px, calc(100vw - 40px)); max-height: min(560px, calc(100vh - 60px)); display: flex; flex-direction: column;
            background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-  .modal h2 { margin: 0 0 6px; font-size: 20px; }
+  .modal h2 { margin: 0 0 6px; font-size: 20px; text-transform: none; letter-spacing: 0; color: var(--text); }
+  .confirm .game { font-size: 16px; font-weight: 600; margin: 4px 0 10px; }
+  .confirm ul { margin: 0 0 12px; padding-left: 20px; color: var(--desc); line-height: 1.55; }
+  .confirm li + li { margin-top: 6px; }
+  .confirm b { color: var(--text); }
+  .confirm code { font-size: 12px; word-break: break-all; color: var(--muted); }
+  .confirm .warn { margin: 0 0 18px; color: #ff8a8a; }
+  .confirm .warn b { color: inherit; }
   .modal .sub { color: var(--muted); margin: 0 0 14px; }
   /* The list of missed versions scrolls; the title and the buttons stay in place. */
   .chg-list { flex: 1 1 auto; min-height: 0; max-height: 320px; overflow-y: auto; margin: 0 -8px 18px; padding: 0 8px;
@@ -281,6 +288,11 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .modal .btns { display: flex; gap: 10px; justify-content: flex-end; }
   .modal .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 6px 0 18px; }
   .modal .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .artmenu .danger { color: #ff8a8a; }
+  .artmenu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }
+  .play.danger { background: #c0392b; color: #fff; }
+  .play.danger:hover { background: #e0483a; }
+  .play.danger:disabled { background: var(--play-off); color: var(--muted); }
   .banner { background: #3a1d1d; color: #ffb4b4; padding: 10px 40px; display: none; }
   @media (max-width: 1000px) { .cols, .two { grid-template-columns: 1fr; } body { grid-template-columns: min(var(--side-w, 290px), 260px) 1fr; } }
 </style>
@@ -324,6 +336,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
 <label class="theme-top" title="Color theme"><span data-i="palette" data-c="sm"></span><select id="theme"><option value="slime">Slime</option><option value="halloween">Halloween</option><option value="witchcraft">Witchcraft</option></select></label>
 <div class="toast" id="toast"></div>
 <div class="modal-bg" id="updateBox" hidden></div>
+<div class="modal-bg" id="removeBox" hidden></div>
 <div class="tip" id="tip"></div>
 
 <script>
@@ -436,6 +449,47 @@ function visibleGames() {
 }
 const findGame = n => L?.games.find(g => g.name === n);
 
+// ================= remove and uninstall =================
+// A confirm window. `onYes` runs after a click on the red button.
+function confirmBox(title, html, yes, onYes) {
+  const box = $("removeBox");
+  box.innerHTML = `<div class="modal confirm" role="dialog" aria-modal="true" aria-labelledby="rmTitle">
+    <h2 id="rmTitle">${esc(title)}</h2>${html}
+    <div class="btns"><button class="ghost" data-rm="no">Cancel</button><button class="play small danger" data-rm="yes">${esc(yes)}</button></div></div>`;
+  box.hidden = false;
+  box.onclick = async e => {
+    const b = e.target.closest("[data-rm]");
+    if (!b && e.target !== box) return;
+    if (b?.dataset.rm !== "yes") { box.hidden = true; return; }
+    b.disabled = true;
+    try { await onYes(); } catch (err) { toast("Error: " + err.message); }
+    box.hidden = true;
+  };
+}
+const playText = g => `<b>${dur(g.minutes)}</b> in ${g.sessions} session${g.sessions === 1 ? "" : "s"}`;
+
+function askRemove(g) {
+  confirmBox("Remove from library?", `<p class="game">${esc(g.name)}</p>
+    <ul>
+      <li>GhostPlay forgets its <b>status, favorite and images</b>.</li>
+      ${g.minutes ? `<li>It also deletes the <b>play history</b>: ${playText(g)}.</li>` : ""}
+    </ul>
+    <p class="warn"><b>You cannot undo this.</b>${g.minutes ? " To keep the history, use Hide from library." : ""}</p>`,
+    "Remove", async () => { L = await api("/api/remove", { name: g.name }); ui.view = "grid"; saveUi(); render(); toast(g.name + " removed."); });
+}
+
+function askUninstall(g) {
+  confirmBox("Uninstall?", `<p class="game">${esc(g.name)}</p>
+    <ul>
+      <li>GhostPlay moves this folder to the <b>Recycle Bin</b>:<br><code>${esc(g.folder)}</code></li>
+      <li>${g.minutes ? `GhostPlay <b>keeps</b> the play history (${playText(g)}), status and favorite. Find the game under All Games.`
+        : `It has <b>no play time</b>, so GhostPlay also forgets it at the next scan.`}</li>
+      <li>Save files in other folders stay.</li>
+    </ul>
+    <p class="warn">If the folder is too big for the Recycle Bin, Windows <b>deletes it permanently</b>.</p>`,
+    "Uninstall", async () => { L = await api("/api/uninstall", { name: g.name }); render(); toast(g.name + " moved to the Recycle Bin."); });
+}
+
 // ================= render =================
 function render() {
   if (!L) return;
@@ -443,7 +497,8 @@ function render() {
   const hc = L.games.filter(g => g.hidden).length;
   $("hidCount").textContent = hc;
   $("hidWrap").style.display = hc ? "" : "none";
-  const shown = L.games.filter(g => !g.hidden);
+  // The footer counts what the open tab counts.
+  const shown = L.games.filter(g => !g.hidden && (ui.scope === "all" || g.installed));
   $("fGames").textContent = shown.length;
   $("fHours").textContent = hours(shown.reduce((s, g) => s + g.minutes, 0));
   document.querySelectorAll(".nav [data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === ui.view));
@@ -520,12 +575,15 @@ function detail(g) {
             ${g.installed ? `<button class="ghost" data-act="folder" title="Open folder: ${esc(g.folder)}">${icon("folder-open")}</button>` : ""}
             <span class="artwrap"><button class="ghost" data-act="art" title="More options">${icon("ellipsis")}</button>
               ${artMenuOpen ? `<div class="artmenu">
-                <button data-act="art-cover">Change poster…</button>
-                <button data-act="art-hero">Change banner…</button>
+                <button data-act="art-cover">Change poster</button>
+                <button data-act="art-hero">Change banner</button>
                 ${g.customCover ? `<button data-act="art-cover-reset">Reset poster</button>` : ""}
                 ${g.customHero ? `<button data-act="art-hero-reset">Reset banner</button>` : ""}
-              </div>` : ""}</span>
-            <button class="ghost" data-act="hide" title="${g.hidden ? "Show in library" : "Hide from library"}">${icon(g.hidden ? "eye" : "eye-off")}${g.hidden ? "Unhide" : "Hide"}</button></div>
+                <hr>
+                <button data-act="hide">${g.hidden ? "Show in library" : "Hide from library"}</button>
+                ${g.playing ? "" : `<hr>${g.installed ? `<button data-act="uninstall" class="danger">Uninstall</button>`
+                  : `<button data-act="remove" class="danger">Remove from library</button>`}`}
+              </div>` : ""}</span></div>
           <div class="stats">
             <div class="stat"><div class="v acc">${hours(g.minutes)} h</div><div class="k">Time played</div></div>
             <div class="stat"><div class="v">${last}</div><div class="k">Last played</div></div>
@@ -751,7 +809,12 @@ $("view").addEventListener("click", async e => {
       L = await api("/api/art", { name: g.name, kind: kind === "cover" ? "cover" : "hero", reset: !!reset });
       render(); toast(reset ? "Image reset." : "Image changed.");
     }
-    if (b.dataset.act === "hide") setField(g.name, "hidden", !g.hidden);
+    if (b.dataset.act === "hide") {
+      artMenuOpen = false; setField(g.name, "hidden", !g.hidden);
+      toast(g.hidden ? `${g.name} is hidden. Use "Show hidden" to find it again.` : `${g.name} is back in the library.`);
+    }
+    if (b.dataset.act === "remove") { artMenuOpen = false; render(); askRemove(g); }
+    if (b.dataset.act === "uninstall") { artMenuOpen = false; render(); askUninstall(g); }
   } catch (err) { delete starting[g.name]; render(); toast("Error: " + err.message); }
 });
 document.addEventListener("click", e => { if (artMenuOpen && !e.target.closest(".artwrap")) { artMenuOpen = false; render(); } });
@@ -827,6 +890,7 @@ $("theme").addEventListener("change", e => { setTheme(e.target.value); render();
 $("sort").addEventListener("change", e => { ui.sort = e.target.value; saveUi(); render(); });
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.key === "Escape" && !$("removeBox").hidden) { $("removeBox").hidden = true; return; }
   if (e.key === "Escape" && ui.view === "detail") { ui.view = "grid"; saveUi(); render(); }
   if (ui.view !== "detail" || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
   const gs = visibleGames(), i = gs.findIndex(g => g.name === ui.selected);

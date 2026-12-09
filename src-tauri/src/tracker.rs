@@ -129,7 +129,7 @@ pub fn game_list(cfg: &Config) -> Vec<Game> {
         }
     }
     for g in &cfg.extra_games {
-        if !g.name.trim().is_empty() && !g.folder.trim().is_empty() {
+        if !g.name.trim().is_empty() && !g.folder.trim().is_empty() && Path::new(&g.folder).is_dir() {
             list.push(Game { name: g.name.clone(), folder: trim_sep(&g.folder) });
         }
     }
@@ -322,6 +322,50 @@ fn add_new_games(dir: &Path, reg: &mut Registry, games: &[Game]) -> bool {
     changed
 }
 
+/// Delete the fetched images of an entry that is gone. Keep files another entry still uses.
+pub fn delete_art(dir: &Path, reg: &Registry, gone: &Entry) {
+    let files = |e: &Entry| -> Vec<String> {
+        let m = e.meta.as_ref();
+        [e.cover.clone(), m.and_then(|m| m["hero"].as_str().map(String::from)), m.and_then(|m| m["logo"].as_str().map(String::from))]
+            .into_iter()
+            .flatten()
+            .filter(|f| f.starts_with("covers/"))
+            .collect()
+    };
+    let used: HashSet<String> = reg.values().flat_map(files).collect();
+    for f in files(gone).into_iter().filter(|f| !used.contains(f)) {
+        let _ = fs::remove_file(dir.join(f));
+    }
+}
+
+/// Uninstalled games with nothing worth keeping: no play time, no favorite, no own images,
+/// and no status the user set. "Playing" counts as unset, because the tracker sets it.
+fn forget_unused(dir: &Path, core: &mut Core, user: &mut UserData, sessions: &[Session]) -> bool {
+    let gone: Vec<String> = core
+        .reg
+        .keys()
+        .filter(|n| {
+            let u = user.get(*n);
+            !core.games.iter().any(|g| &g.name == *n)
+                && !core.live.contains_key(*n)
+                && !sessions.iter().any(|s| &s.game == *n)
+                && !core.cfg.manual_hours.contains_key(*n)
+                && !u.and_then(|u| u.favorite).unwrap_or(false)
+                && u.map(|u| u.cover.is_none() && u.hero.is_none()).unwrap_or(true)
+                && matches!(u.and_then(|u| u.status.as_deref()), None | Some("") | Some("Backlog") | Some("Plan to play") | Some("Playing"))
+        })
+        .cloned()
+        .collect();
+    for n in &gone {
+        if let Some(e) = core.reg.remove(n) {
+            delete_art(dir, &core.reg, &e);
+        }
+        user.remove(n);
+        log(dir, &format!("Forgot uninstalled game with no play time: {n}"));
+    }
+    !gone.is_empty()
+}
+
 /// Fetch what is missing: cover, details, tags (network), and the exe for Play.
 fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSet<String>) -> bool {
     let covers = dir.join("covers");
@@ -450,6 +494,11 @@ fn tick(app: &AppHandle, sh: &Shared, sys: &mut System, tried: &mut HashSet<Stri
         sh.save_live(&core.live);
         core.cfg = cfg.clone();
         core.games = games;
+        let mut user = sh.user_data();
+        if forget_unused(&dir, &mut core, &mut user, &read_sessions(&sh.file("sessions.csv"))) {
+            let _ = write_json(&sh.file("games.json"), &core.reg);
+            sh.save_user_data(&user);
+        }
         sh.rebuild(&mut core);
         core.reg.clone()
     };
@@ -458,9 +507,11 @@ fn tick(app: &AppHandle, sh: &Shared, sys: &mut System, tried: &mut HashSet<Stri
     // Network work happens without the lock, so the window stays fast.
     if fill_missing(&dir, &mut reg, &cfg, tried) {
         let mut core = sh.core.lock().unwrap();
-        // Keep folders of games found meanwhile; take the fetched details.
+        // Take the fetched details. Skip games removed meanwhile.
         for (name, e) in reg {
-            core.reg.insert(name, e);
+            if let Some(slot) = core.reg.get_mut(&name) {
+                *slot = e;
+            }
         }
         let _ = write_json(&sh.file("games.json"), &core.reg);
         sh.rebuild(&mut core);
@@ -533,3 +584,48 @@ pub fn run(app: AppHandle, sh: Arc<Shared>, rx: Receiver<()>) {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn core_with(names: &[&str], installed: &[&str]) -> Core {
+        Core {
+            cfg: Config::default(),
+            games: installed.iter().map(|n| Game { name: n.to_string(), folder: format!("D:/g/{n}") }).collect(),
+            reg: names.iter().map(|n| (n.to_string(), Entry::default())).collect(),
+            live: BTreeMap::new(),
+            data: Value::Null,
+            known: HashSet::new(),
+        }
+    }
+
+    #[test]
+    fn forgets_only_unused_uninstalled_games() {
+        let dir = std::env::temp_dir().join("ghostplay-test-forget");
+        let _ = fs::create_dir_all(&dir);
+        let mut core = core_with(&["Gta", "Re2", "Fav", "Done", "Mio"], &["Mio"]);
+        let mut user = UserData::new();
+        user.insert("Gta".into(), UserEntry { status: Some("Playing".into()), ..Default::default() });
+        user.insert("Fav".into(), UserEntry { favorite: Some(true), ..Default::default() });
+        user.insert("Done".into(), UserEntry { status: Some("Completed".into()), ..Default::default() });
+        let sessions = vec![Session { game: "Re2".into(), start: "2026-12-01T10:00:00".into(), end: "2026-12-01T12:00:00".into(), minutes: 120.0 }];
+        assert!(forget_unused(&dir, &mut core, &mut user, &sessions));
+        let left: Vec<&str> = core.reg.keys().map(|s| s.as_str()).collect();
+        assert_eq!(left, ["Done", "Fav", "Mio", "Re2"]);
+        assert!(!user.contains_key("Gta"));
+    }
+
+    #[test]
+    fn sessions_survive_a_rewrite() {
+        let path = std::env::temp_dir().join("ghostplay-test-sessions.csv");
+        let list = vec![Session { game: "A \"quoted\" game".into(), start: "2026-12-01T10:00:00".into(), end: "2026-12-01T10:30:00".into(), minutes: 30.5 }];
+        write_sessions(&path, &list).unwrap();
+        let back = read_sessions(&path);
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].game, list[0].game);
+        assert_eq!(back[0].minutes, 30.5);
+        write_sessions(&path, &[]).unwrap();
+        assert!(read_sessions(&path).is_empty());
+    }
+}

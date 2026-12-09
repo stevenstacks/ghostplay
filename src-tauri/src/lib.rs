@@ -240,6 +240,69 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             sh.rebuild(&mut core);
             Ok(core.data.clone())
         }
+        "/api/uninstall" => {
+            let f = folder.filter(|f| Path::new(f).is_dir()).ok_or("Folder not found.")?;
+            {
+                let core = sh.core.lock().unwrap();
+                if core.live.contains_key(&name) {
+                    return Err("Close the game first.".into());
+                }
+                // Safety: only a game folder GhostPlay found, never a watch folder or a drive.
+                let same = |a: &str, b: &str| tracker::trim_sep(a).to_lowercase() == tracker::trim_sep(b).to_lowercase();
+                let parent = Path::new(&f).parent().map(|p| p.to_string_lossy().to_string());
+                let in_watch = parent.as_deref().is_some_and(|p| core.cfg.watch_folders.iter().any(|w| same(w, p)));
+                let is_extra = core.cfg.extra_games.iter().any(|g| same(&g.folder, &f));
+                if parent.is_none() || !(in_watch || is_extra) || core.cfg.watch_folders.iter().any(|w| same(w, &f)) {
+                    return Err("GhostPlay can only uninstall a game folder inside your game folders.".into());
+                }
+            }
+            let f2 = f.clone();
+            tauri::async_runtime::spawn_blocking(move || trash::delete(&f2))
+                .await
+                .map_err(|e| e.to_string())?
+                .map_err(|e| format!("Could not move the folder to the Recycle Bin: {e}"))?;
+            log(&sh.dir, &format!("Uninstalled (moved to Recycle Bin): {name} -> {f}"));
+            let mut core = sh.core.lock().unwrap();
+            core.games = tracker::game_list(&core.cfg);
+            sh.rebuild(&mut core);
+            Ok(core.data.clone())
+        }
+        "/api/remove" => {
+            // Only uninstalled games: an installed one comes back at the next scan.
+            let mut core = sh.core.lock().unwrap();
+            if core.games.iter().any(|g| g.name == name) || core.live.contains_key(&name) {
+                return Err("Only uninstalled games can be removed. Use Hide for installed games.".into());
+            }
+            let path = sh.file("sessions.csv");
+            let all = store::read_sessions(&path);
+            let keep: Vec<_> = all.iter().filter(|s| s.game != name).cloned().collect();
+            if keep.len() != all.len() {
+                store::write_sessions(&path, &keep).map_err(|e| format!("Could not save sessions: {e}"))?;
+            }
+            if let Some(e) = core.reg.remove(&name) {
+                tracker::delete_art(&sh.dir, &core.reg, &e);
+                write_json(&sh.file("games.json"), &core.reg).map_err(|e| e.to_string())?;
+            }
+            let mut u = sh.user_data();
+            if let Some(e) = u.remove(&name) {
+                for f in [e.cover, e.hero].into_iter().flatten().filter(|f| f.starts_with("covers/custom-")) {
+                    let _ = fs::remove_file(sh.dir.join(f));
+                }
+                sh.save_user_data(&u);
+            }
+            let mut cfg = core.cfg.clone();
+            let had = cfg.manual_hours.remove(&name).is_some()
+                | cfg.launch_exe.remove(&name).is_some()
+                | cfg.launch_args.remove(&name).is_some()
+                | cfg.cover_app_ids.remove(&name).is_some();
+            if had {
+                write_json(&sh.file("config.json"), &cfg).map_err(|e| e.to_string())?;
+                core.cfg = cfg;
+            }
+            log(&sh.dir, &format!("Removed from library: {name} ({} sessions deleted)", all.len() - keep.len()));
+            sh.rebuild(&mut core);
+            Ok(core.data.clone())
+        }
         "/api/set" => {
             let mut u = sh.user_data();
             let e = u.entry(name).or_default();
