@@ -25,6 +25,8 @@ GhostPlay is a small desktop app for Windows and macOS, made with [Tauri](https:
 - **Themes**: Slime, Halloween and Witchcraft
 - Runs in the tray (menu bar on macOS) and starts when you sign in
 - Uninstalled games keep their history; hide any game you do not want to see
+- **Uninstall** a game (the folder goes to the Recycle Bin) or **remove** it from the library
+- **Steam import**: pick which installed Steam games to show, and start them through Steam (see [Steam games](#steam-games))
 
 ## Install
 
@@ -76,6 +78,7 @@ You can change the game folders on the **Settings** page. The other settings are
 | `manualHours` | Hours you played before you installed GhostPlay: `{ "Game name": 12 }`. |
 | `steamLanguage` | Language for game descriptions, for example `english`. |
 | `pollSeconds` | How often GhostPlay checks for running games. Default `60`. |
+| `steamPath` | The Steam folder, when GhostPlay cannot find it by itself. |
 
 GhostPlay reads `config.json` again at every check, so changes work within a minute.
 
@@ -89,6 +92,19 @@ For a game that is not on Steam, GhostPlay gets the box art and description from
 
 **Your own images:** on a game page, click the ⋯ (more options) button to pick your own poster or banner (JPG or PNG). "Reset" goes back to the fetched image. A banner looks best at 1920 pixels wide or more.
 
+## Steam games
+
+GhostPlay reads the Steam files on your computer. It needs no Steam login and no API key.
+
+1. In **Settings → Steam**, click **Import games**.
+2. Select the installed Steam games you want to see, then click **Import**. GhostPlay shows only the games you import.
+3. Click **Play** to start a game through Steam.
+
+- GhostPlay does not add new Steam games by itself. They show as "new" in Settings until you import or skip them.
+- Your Steam play time before the import shows as one **Steam** row in the game's history. Steam keeps only a total, not single sessions.
+- GhostPlay times a Steam game while GhostPlay runs, also when you start the game in Steam. When GhostPlay was closed, it adds the missed time from the Steam total as one row with the Steam logo. To get exact sessions, turn on **Start GhostPlay when you sign in**.
+- **Uninstall** opens Steam's uninstall window. **Remove from library** only hides the game in GhostPlay.
+
 **Emulators:** when the emulator is inside the game folder, play time counts like for any other game. For Cemu (Wii U), the Play button starts the game directly (`Cemu.exe -g <game>`). For other emulators, set `launchExe` and `launchArgs`.
 
 ## Your data
@@ -101,7 +117,7 @@ All data stays on your computer, in this folder:
 | File | What it holds |
 |---|---|
 | `config.json` | Settings |
-| `sessions.csv` | Every play session: game, start, end, minutes |
+| `sessions.csv` | Every play session: game, start, end, minutes, and the source (empty for GhostPlay, `steam` for time from Steam) |
 | `games.json` | Every game GhostPlay has found, with its exe and details |
 | `userdata.json` | Status, favorites and hidden games |
 | `covers/` | Downloaded covers and artwork |

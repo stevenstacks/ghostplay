@@ -36,6 +36,17 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .i.sm { width: 14px; height: 14px; vertical-align: -2px; }
   .i.lg { width: 20px; height: 20px; }
   .i.filled { fill: currentColor; }
+  .i.mark { fill: currentColor; stroke: none; }
+  .src { color: var(--muted); display: inline-flex; vertical-align: -2px; }
+  .src .i { width: 14px; height: 14px; }
+  .src-row { display: inline-flex; align-items: center; gap: 6px; vertical-align: -2px; cursor: help; }
+  .src-row:hover .src { color: var(--text); }
+  .src-row.plain { cursor: default; }
+  .dur-row { display: inline-flex; align-items: center; gap: 8px; }
+  .dur-row .src-row { vertical-align: 0; }
+  /* GhostPlay logo as a one-color mask, filled with the icon color. */
+  .gmark { display: block; width: 15px; height: 15px; margin-right: -1px; background: currentColor;   /* 1px wider than the Steam logo */
+           -webkit-mask: url(/app/ghost-mark.png) center / contain no-repeat; mask: url(/app/ghost-mark.png) center / contain no-repeat; }
   /* Dropdowns: own chevron (Lucide chevron-down) with space on the right, in place of the browser arrow */
   select { appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 32px !important;
            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b919d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -58,7 +69,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .set { max-width: 780px; }
   #folders .frow2 + .frow2 { border-top: 1px solid var(--line); }
   .frow2 { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
-  .frow2 .fi { display: grid; color: var(--accent2); }
+  .frow2 .fi { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 8px; background: var(--sel); color: var(--accent2); }
   .frow2 .fi.warn { color: var(--muted); }
   .frow2 .ft { flex: 1; min-width: 0; }
   .frow2 .fp { font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
@@ -66,14 +77,34 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .icon-btn { padding: 8px 10px; }
   .icon-btn.confirm { color: var(--text); border-color: var(--muted); }
   .fl-empty { padding: 10px 0; }
-  .addrow { display: flex; gap: 10px; margin-top: 14px; }
+  .addrow { display: flex; gap: 10px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
   .addrow .sbox { flex: 1; }
+  .set .check.divrow { margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--line); }   /* line height adds 3px around the box */
+  .set .divrow + .note { margin-top: 15px; }
   .addrow input { width: 100%; background-color: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; outline: none; color: var(--text); }
   .addrow input:focus { border-color: var(--muted); }
   .play.small { padding: 10px 18px; font-size: 14px; border: 1px solid transparent; }
-  .set .note { margin: 14px 0 0; }
-  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 2px; }
-  .card-head h3 { margin: 0; }
+  .set .note { margin: 16px 0 0; }
+  /* Settings spacing: a little more room than other cards. */
+  .card.set { padding: 22px 24px; margin-bottom: 24px; }
+  .set .card-head { margin-bottom: 18px; }
+  .set .card-head .cap { margin-top: 6px; }
+  /* Settings cards: same title row height, with or without a button. */
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 36px; margin-bottom: 14px; }
+  .card-head .icon-btn { padding: 6px 10px; flex: none; }
+  .card .card-head .cap { margin: 4px 0 0; }
+  .card-head h3 { display: flex; align-items: center; gap: 8px; }
+  .card-head h3 .i { width: 20px; height: 20px; color: var(--text); }
+  .set .check { margin: 0; }
+  /* Two small cards side by side; one column when the window is narrow. */
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 780px; margin-bottom: 24px; }
+  .pair .card { margin: 0; display: flex; flex-direction: column; }
+  .pair .card .note { margin-top: auto; padding-top: 16px; }
+  @media (max-width: 1100px) { .pair { grid-template-columns: 1fr; } }
+  .set .check input { margin: 0 2px 0 0; }
+  .set .frow2:first-child { padding-top: 0; }
+  .set .frow2:last-child { padding-bottom: 0; }
+  .card .card-head h3 { margin: 0; line-height: 1.2; }
   .check { display: flex; align-items: center; gap: 10px; margin-top: 10px; cursor: pointer; }
   .check input { width: 16px; height: 16px; accent-color: var(--accent); }
   aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; position: relative; }
@@ -107,7 +138,12 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .filters input[type=search], .filters select { width: 100%; background-color: var(--panel); border: 1px solid var(--line);
                border-radius: 8px; padding: 7px 10px; outline: none; }
   .filters input:focus, .filters select:focus { border-color: var(--muted); }
+  .filters select { padding-top: 6px; padding-bottom: 8px; }   /* small letters look low: lift the text 1px */
   .frow { display: flex; gap: 10px; }
+  /* Icon button with a hidden select: the custom menu opens from the button. */
+  .pick { position: relative; }
+  .pick select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .pick:hover, .pick:focus-within { color: var(--text); border-color: var(--muted); }
   .frow select { flex: 1; }
   .chip { display: grid; place-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; white-space: nowrap; color: var(--muted); }
   .chip.on { color: var(--fav); border-color: var(--fav-line); background: var(--fav-bg); }
@@ -120,16 +156,29 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .tabs button.on .i { color: var(--accent2); }
   .tabs .cnt { font-size: 11px; background: var(--sel); border-radius: 99px; padding: 0 7px; color: var(--muted); }
   .list { flex: 1; overflow-y: auto; padding: 6px 6px 16px 16px; scrollbar-gutter: stable; }
-  .item { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
   .item:hover { background: var(--hover); }
   .item.sel { background: var(--sel); }
   .item.dim { opacity: .45; }
   .item.flash { background: var(--flash); }
-  .thumb { flex: none; width: 30px; height: 45px; border-radius: 4px; overflow: hidden; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #111; }
+  .thumb { position: relative; flex: none; width: 36px; height: 54px; border-radius: 5px; overflow: hidden; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #111; }
+  /* Steam source. Small posters: a round badge. Game page: a ribbon across the corner. */
+  .sbadge { position: absolute; right: 6px; bottom: 6px; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px;
+            border-radius: 50%; background: #1b2838; color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.55); pointer-events: none; }
+  .sbadge .i { width: 16px; height: 16px; }
+  .item .side { flex: none; }
+  .item .side .i { width: 16px; height: 16px; }
+  .item:hover .side, .item.sel .side { color: var(--text); }
+  .ribbon { position: absolute; top: 24px; right: -44px; z-index: 1; width: 160px; height: 26px; transform: rotate(45deg);
+            display: flex; align-items: center; justify-content: center; gap: 6px; background: #1b2838; color: #fff;
+            font-size: 11px; font-weight: 700; letter-spacing: 1.5px; box-shadow: 0 2px 8px rgba(0,0,0,.55); pointer-events: none; }
+  .ribbon .i { width: 14px; height: 14px; }
+  .aload { width: 100%; height: 100%; display: grid; place-items: center; background: rgba(0,0,0,.5); color: #fff; }
+  .gcover .aload .i, .cover .aload .i { width: 24px; height: 24px; }
   .thumb img, .cover img, .gcover img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .item .t { min-width: 0; flex: 1; }
-  .item .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .item .h { color: var(--muted); font-size: 12px; }
+  .item .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+  .item .h { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
   .star { color: var(--fav); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 8px var(--live); flex: none; }
   .foot { border-top: 1px solid var(--line); padding: 12px 16px; color: var(--muted); font-size: 12px; display: grid; gap: 6px; }
@@ -168,6 +217,10 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
   .muted { color: var(--muted); }
   .empty { display: grid; place-items: center; height: 100%; color: var(--muted); text-align: center; padding: 40px; }
+  .empty p { margin: 0 0 6px; }
+  .empty-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+  .side-empty { height: auto; padding: 24px 12px; font-size: 13px; }
+  .side-empty .ghost { padding: 7px 12px; font-size: 13px; }
 
   /* Grid */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; }
@@ -179,7 +232,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .gbadges { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; pointer-events: none; }
   .pill { background: rgba(var(--fade-rgb),.85); border-radius: 99px; padding: 2px 8px; font-size: 11px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; gap: 5px; }
   .gname { margin-top: 8px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .gmeta { color: var(--muted); font-size: 12px; }
+  .gmeta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* Detail */
   .hero { position: relative; height: 380px; background: #151820 center/cover no-repeat; }
@@ -195,7 +248,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hero h1 { position: absolute; left: 238px; bottom: 80px; z-index: 1; margin: 0; font-size: 40px; text-shadow: 0 3px 16px rgba(0,0,0,.8); }
   .body { position: relative; padding: 0 40px 48px; margin-top: -40px; z-index: 2; }
   .top { display: flex; gap: 28px; align-items: flex-end; }
-  .cover { flex: none; width: 170px; height: 255px; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
+  .cover { position: relative; flex: none; width: 170px; height: 255px; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
            font-size: 40px; font-weight: 700; color: #111; box-shadow: 0 10px 30px rgba(0,0,0,.6); margin-top: -150px; }
   .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 6px; }
   .play { display: inline-flex; align-items: center; gap: 10px; background: var(--play); color: var(--play-text); border: 0; border-radius: 8px; padding: 11px 30px; font-weight: 700; font-size: 16px; letter-spacing: .5px; cursor: pointer; }
@@ -218,10 +271,10 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .stat .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .stat .v.acc { color: var(--accent); }
   .stat .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
-  .cols { display: grid; grid-template-columns: 1fr 300px; gap: 28px; margin-top: 34px; }
+  .cols { display: grid; grid-template-columns: 1fr clamp(300px, 26vw, 380px); gap: 32px; margin-top: 34px; }
   .desc { font-size: 15px; line-height: 1.65; margin: 0 0 30px; color: var(--desc); max-width: 70ch; user-select: text; }
-  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
-  .row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 20px; }
+  .row { display: grid; grid-template-columns: 100px 1fr; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
   .row:last-child { border-bottom: 0; }
   .row > span:first-child { color: var(--muted); }
   .tags { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -244,6 +297,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 20px; }
   .card h3 { margin: 0 0 2px; font-size: 15px; }
   .card .cap { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .card > :last-child { margin-bottom: 0; }
   .two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
   svg text { fill: var(--muted); font-size: 11px; font-family: "Segoe UI", sans-serif; }
   .hbar { display: grid; grid-template-columns: minmax(0, 150px) 1fr 64px; gap: 10px; align-items: center; padding: 5px 0; cursor: default; }
@@ -253,7 +307,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hbar .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
   .hbar:hover .fill { filter: brightness(1.15); }
   .hbar.link { cursor: pointer; }
-  .tip { position: fixed; pointer-events: none; background: var(--tip); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; z-index: 50; display: none; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+  .tip { max-width: 280px; position: fixed; pointer-events: none; background: var(--tip); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; z-index: 50; display: none; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
   .tip b { display: block; font-size: 14px; }
   details.tbl summary { color: var(--muted); font-size: 12px; cursor: pointer; margin-top: 10px; }
 
@@ -272,6 +326,11 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .confirm b { color: var(--text); }
   .confirm code { font-size: 12px; word-break: break-all; color: var(--muted); }
   .confirm .warn { margin: 0 0 18px; color: #ff8a8a; }
+  .implist { overflow-y: auto; min-height: 0; flex: 1 1 auto; margin: 0 -8px 16px; padding: 0 8px 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .implist .nm { flex: 1; }
+  .implist { padding-top: 8px; padding-bottom: 8px; margin-bottom: 14px; }
+  .implist .check { margin: 0; padding: 6px 0; }
+  .newc { color: var(--accent2); }
   .confirm .warn b { color: inherit; }
   .modal .sub { color: var(--muted); margin: 0 0 14px; }
   /* The list of missed versions scrolls; the title and the buttons stay in place. */
@@ -312,19 +371,20 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   </nav>
   <div class="filters">
     <div class="sbox"><span data-i="search" data-c="sm"></span><input id="q" type="search" placeholder="Search games…" autocomplete="off"></div>
+    <div class="frow">
+      <select id="fStatus" title="Filter by status"><option value="">All statuses</option></select>
+      <button class="chip" id="fFav" title="Favorites only"><span data-i="star" data-c="sm"></span></button>
+      <label class="chip pick" id="sortPick" title="Sort: Last played"><span data-i="arrow-down-wide-narrow" data-c="sm"></span>
+        <select id="sort" aria-label="Sort">
+          <option value="last">Last played</option>
+          <option value="name">Name</option>
+          <option value="time">Time played</option>
+        </select></label>
+    </div>
     <div class="tabs" id="scope">
       <button data-scope="installed"><span data-i="circle-check" data-c="sm"></span>Installed <span class="cnt" id="cInst">0</span></button>
       <button data-scope="all"><span data-i="layout-grid" data-c="sm"></span>All Games <span class="cnt" id="cAll">0</span></button>
     </div>
-    <div class="frow">
-      <select id="fStatus" title="Filter by status"><option value="">All statuses</option></select>
-      <button class="chip" id="fFav" title="Favorites only"><span data-i="star" data-c="sm"></span></button>
-    </div>
-    <select id="sort" title="Sort">
-      <option value="last">Sort: Last played</option>
-      <option value="name">Sort: Name</option>
-      <option value="time">Sort: Time played</option>
-    </select>
   </div>
   <div class="list" id="list"></div>
   <div class="foot">
@@ -364,7 +424,7 @@ function setTheme(name) {
 }
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const hours = m => (m / 60).toFixed(1);
-const dur = m => m < 60 ? Math.round(m) + " min" : Math.floor(m / 60) + " h " + Math.round(m % 60) + " min";
+const dur = m => { m = Math.round(m); return m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : ""); };
 const dt = s => new Date(s).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const tm = s => new Date(s).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const dshort = d => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -378,13 +438,26 @@ function ago(s) {
 }
 const color = n => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 55% 62%)`; };
 const initials = n => n.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w[0])).slice(0, 3).map(w => w[0]).join("").toUpperCase();
+// While GhostPlay fetches the cover: a dark layer with a spinner.
 const art = (g, cls, extra = "") => `<div class="${cls}" style="background:${color(g.name)}">${g.cover
-    ? `<img src="${esc(fileUrl(g.cover))}" alt="" loading="lazy" onerror="this.replaceWith('${esc(initials(g.name))}')">` : esc(initials(g.name))}${extra}</div>`;
+    ? `<img src="${esc(fileUrl(g.cover))}" alt="" loading="lazy" onerror="this.replaceWith('${esc(initials(g.name))}')">`
+    : g.loading ? `<span class="aload" title="Getting the cover…">${icon("loader", cls === "thumb" ? "sm spin" : "spin")}</span>`
+    : esc(initials(g.name))}${!g.steam || cls === "thumb" ? "" : cls === "cover" ? `<span class="ribbon">${icon("steam", "mark")}STEAM</span>` : `<span class="sbadge">${icon("steam", "mark")}</span>`}${extra}</div>`;
 let toastTimer;
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3500); }
 const statusOf = g => g.status || "Backlog";
+const steamMark = (tip = "Steam game") => `<span class="src" title="${esc(tip)}">${icon("steam", "mark")}</span>`;
+// Steam logo, optional label and an info icon. The tooltip explains where the time comes from.
+const steamNote = (label, title, text) => `<span class="src-row" data-tip="${esc(`<b>${esc(title)}</b>${esc(text)}`)}">
+  <span class="src">${icon("steam", "mark")}</span>${label ? esc(label) : ""}</span>`;
+const PLAYED_STEAM = ["Played in Steam", "GhostPlay was not running, so Steam gave the time. The date is when Steam last saw the game."];
+const STEAM_TOTAL = ["Play time in Steam", "Your time before you imported the game. Steam keeps only a total, not single sessions."];
+// Duration with an info icon before it.
+const infoDur = (title, text, min) => `<span class="dur-row"><span class="src-row" data-tip="${esc(`<b>${esc(title)}</b>${esc(text)}`)}"><span class="src">${icon("info", "sm")}</span></span>${dur(min)}</span>`;
 // Lucide icons (https://lucide.dev, ISC license, see app/LICENSE-lucide.txt)
 const ICONS = {
+  // Steam logo from Simple Icons (CC0). Use with the "mark" class.
+  "steam": '<path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/>',
   "layout-grid": '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   "chart-column": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   "dices": '<rect width="12" height="12" x="2" y="10" rx="2" ry="2"/><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"/><path d="M6 18h.01"/><path d="M10 14h.01"/><path d="M15 6h.01"/><path d="M18 9h.01"/>',
@@ -408,6 +481,9 @@ const ICONS = {
   "folder-plus": '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   "trash-2": '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
   "triangle-alert": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  "info": '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  "arrow-down-wide-narrow": '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>',
+  "download": '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
   "refresh-cw": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   "loader": '<path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/>',
 };
@@ -434,18 +510,32 @@ const saveUi = () => localStorage.setItem("ghostplay.ui", JSON.stringify(ui));
 let starting = {};
 let artMenuOpen = false;   // the poster/banner menu on the game page
 
-function visibleGames() {
+// Games that match search, status, favorites and "Show hidden". The tabs then pick installed or all.
+function matchGames() {
   if (!L) return [];
   const show = $("showHidden").checked, q = $("q").value.trim().toLowerCase();
+  return L.games.filter(g => (show || !g.hidden) && (!q || g.name.toLowerCase().includes(q))
+    && (!ui.status || statusOf(g) === ui.status) && (!ui.fav || g.favorite));
+}
+const filtersOn = () => !!($("q").value.trim() || ui.status || ui.fav);
+function visibleGames() {
+  if (!L) return [];
   const sorters = {
     last: (a, b) => (b.playing - a.playing) || (new Date(b.lastPlayed || 0) - new Date(a.lastPlayed || 0)) || a.name.localeCompare(b.name),
     name: (a, b) => a.name.localeCompare(b.name),
     time: (a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name),
   };
-  return L.games
-    .filter(g => (show || !g.hidden) && (ui.scope === "all" || g.installed) && (!q || g.name.toLowerCase().includes(q))
-              && (!ui.status || statusOf(g) === ui.status) && (!ui.fav || g.favorite))
-    .sort(sorters[ui.sort]);
+  return matchGames().filter(g => ui.scope === "all" || g.installed).sort(sorters[ui.sort]);
+}
+// Empty list: say why, and offer a way out.
+function emptyHtml() {
+  if (!L.games.length) return `<p>No games yet.</p><p class="muted">Add the folder with your games in Settings, or import games from Steam.</p>`;
+  const other = ui.scope === "installed" ? matchGames().filter(g => !g.installed).length : 0;
+  const msg = filtersOn() ? (ui.scope === "installed" ? "No installed games match your filters." : "No games match your filters.")
+    : "No installed games.";
+  const btns = [other ? `<button class="ghost" data-empty="all">Show ${other} in All Games</button>` : "",
+                filtersOn() ? `<button class="ghost" data-empty="clear">Clear filters</button>` : ""].join("");
+  return `<p>${msg}</p>${btns ? `<div class="empty-btns">${btns}</div>` : ""}`;
 }
 const findGame = n => L?.games.find(g => g.name === n);
 
@@ -472,6 +562,7 @@ function askRemove(g) {
   confirmBox("Remove from library?", `<p class="game">${esc(g.name)}</p>
     <ul>
       <li>GhostPlay forgets its <b>status, favorite and images</b>.</li>
+      ${g.steam && g.installed ? `<li>The game <b>stays installed</b> in Steam. To add it again, use Import games in Settings.</li>` : ""}
       ${g.minutes ? `<li>It also deletes the <b>play history</b>: ${playText(g)}.</li>` : ""}
     </ul>
     <p class="warn"><b>You cannot undo this.</b>${g.minutes ? " To keep the history, use Hide from library." : ""}</p>`,
@@ -479,6 +570,11 @@ function askRemove(g) {
 }
 
 function askUninstall(g) {
+  if (g.steam) return confirmBox("Uninstall?", `<p class="game">${esc(g.name)}</p>
+    <ul>
+      <li><b>Steam</b> opens its own uninstall window. Confirm there.</li>
+      <li>GhostPlay <b>keeps</b> the play history${g.minutes ? ` (<b>${dur(g.minutes)}</b>)` : ""}, status and favorite. Find the game under All Games.</li>
+    </ul>`, "Open Steam", async () => { await api("/api/uninstall", { name: g.name }); toast("Confirm the uninstall in Steam."); });
   confirmBox("Uninstall?", `<p class="game">${esc(g.name)}</p>
     <ul>
       <li>GhostPlay moves this folder to the <b>Recycle Bin</b>:<br><code>${esc(g.folder)}</code></li>
@@ -504,17 +600,19 @@ function render() {
   document.querySelectorAll(".nav [data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === ui.view));
   $("fFav").classList.toggle("on", ui.fav);
   document.querySelectorAll("#scope button").forEach(b => b.classList.toggle("on", b.dataset.scope === ui.scope));
-  const notHidden = L.games.filter(g => $("showHidden").checked || !g.hidden);
-  $("cInst").textContent = notHidden.filter(g => g.installed).length;
-  $("cAll").textContent = notHidden.length;
+  // Tab numbers follow the filters above them, so "Installed" always equals the list length.
+  const matching = matchGames();
+  $("cInst").textContent = matching.filter(g => g.installed).length;
+  $("cAll").textContent = matching.length;
 
   $("list").innerHTML = games.map(g => `
     <div class="item ${ui.view === "detail" && g.name === ui.selected ? "sel" : ""} ${g.hidden || !g.installed ? "dim" : ""}" data-name="${esc(g.name)}">
       ${art(g, "thumb")}
       <div class="t"><div class="n">${g.favorite ? `<span class="star">${icon("star", "sm filled")}</span> ` : ""}${esc(g.name)}</div>
         <div class="h">${g.minutes ? hours(g.minutes) + " h" : "Not played"} · ${esc(statusOf(g))}</div></div>
+      ${g.steam ? `<span class="src side" title="Steam game">${icon("steam", "mark")}</span>` : ""}
       ${g.playing ? '<span class="dot" title="Playing now"></span>' : ""}
-    </div>`).join("") || '<div class="muted" style="padding:12px">No games match.</div>';
+    </div>`).join("") || `<div class="empty side-empty">${emptyHtml()}</div>`;
 
   const keep = $("main").scrollTop;
   let html;
@@ -526,14 +624,14 @@ function render() {
 }
 
 function gridPage(games) {
-  if (!games.length) return '<div class="empty">No games match these filters.</div>';
+  if (!games.length) return `<div class="empty"><div>${emptyHtml()}</div></div>`;
   return `<div class="page"><h1>Library</h1><div class="sub">${games.length} game${games.length === 1 ? "" : "s"}</div>
     <div class="grid">${games.map(g => `
       <div class="gcard ${g.hidden || !g.installed ? "dim" : ""}" data-name="${esc(g.name)}" title="${esc(g.name)}">
         ${art(g, "gcover", `<div class="gbadges"><span>${g.playing ? '<span class="pill"><span class="dot"></span>Playing</span>' : ""}</span>
           <span>${g.favorite ? `<span class="pill star">${icon("star", "sm filled")}</span>` : ""}</span></div>`)}
         <div class="gname">${esc(g.name)}</div>
-        <div class="gmeta">${g.minutes ? hours(g.minutes) + " h" : "Not played"} · ${statusIcon(statusOf(g))} ${esc(statusOf(g))}${g.installed ? "" : " · Uninstalled"}</div>
+        <div class="gmeta">${g.minutes ? hours(g.minutes) + " h" : "Not played"} · ${esc(statusOf(g))}${g.installed ? "" : " · Uninstalled"}</div>
       </div>`).join("")}</div></div>`;
 }
 
@@ -558,8 +656,9 @@ function detail(g) {
     ["Metacritic", m.metacritic ? `<span class="mc" style="background:${mcColor(m.metacritic)}">${m.metacritic}</span>` : "", true],
     ["OpenCritic", !m.metacritic && m.opencritic ? `<span class="mc" style="background:${mcColor(m.opencritic)}">${m.opencritic}</span>` : "", true],
     ["Status", g.installed ? "Installed" : "Uninstalled"],
+    ["Source", g.steam ? `${steamMark()} Steam` : "", true],
   ].filter(r => r[1]).map(r => `<div class="row"><span>${r[0]}</span><span>${r[2] ? r[1] : esc(r[1])}</span></div>`).join("");
-  const hist = L.sessions.filter(s => s.game === g.name).slice(-10).reverse();
+  const hist = L.sessions.filter(s => s.game === g.name).sort((a, b) => a.end.localeCompare(b.end)).slice(-10).reverse();
 
   return `
     <div class="hero${!m.hero && g.cover ? " from-cover" : ""}" style="${m.hero ? `background-image:url('${esc(fileUrl(m.hero))}')` : g.cover ? `--hero-img:url('${esc(fileUrl(g.cover))}')` : ""}">
@@ -581,8 +680,8 @@ function detail(g) {
                 ${g.customHero ? `<button data-act="art-hero-reset">Reset banner</button>` : ""}
                 <hr>
                 <button data-act="hide">${g.hidden ? "Show in library" : "Hide from library"}</button>
-                ${g.playing ? "" : `<hr>${g.installed ? `<button data-act="uninstall" class="danger">Uninstall</button>`
-                  : `<button data-act="remove" class="danger">Remove from library</button>`}`}
+                ${g.playing ? "" : `<hr>${g.installed ? `<button data-act="uninstall" class="danger">Uninstall</button>` : ""}
+                  ${!g.installed || g.steam ? `<button data-act="remove" class="danger">Remove from library</button>` : ""}`}
               </div>` : ""}</span></div>
           <div class="stats">
             <div class="stat"><div class="v acc">${hours(g.minutes)} h</div><div class="k">Time played</div></div>
@@ -599,7 +698,10 @@ function detail(g) {
           ${m.source === "Wikipedia" ? '<p class="cap muted">Description and details from Wikipedia and Wikidata (CC BY-SA 4.0).</p>' : ""}
           <h2>Recent sessions</h2>
           ${g.playing ? `<p>Playing since ${tm(g.playingSince)}</p>` : ""}
-          ${hist.length ? `<table>${hist.map(s => `<tr><td>${dt(s.start)} – ${tm(s.end)}</td><td class="num">${dur(s.minutes)}</td></tr>`).join("")}</table>`
+          ${hist.length || g.steamBefore ? `<table>${hist.map(s => s.source === "steam"
+              ? `<tr><td>${steamNote(`${dt(s.start)} – ${tm(s.end)}`, PLAYED_STEAM[0], PLAYED_STEAM[1])}</td><td class="num">${infoDur(...PLAYED_STEAM, s.minutes)}</td></tr>`
+              : `<tr><td><span class="src-row plain"><span class="src"><span class="gmark"></span></span>${dt(s.start)} – ${tm(s.end)}</span></td><td class="num">${dur(s.minutes)}</td></tr>`).join("")}
+              ${g.steamBefore ? `<tr><td>${steamNote("Steam", ...STEAM_TOTAL)}</td><td class="num">${infoDur(...STEAM_TOTAL, g.steamBefore)}</td></tr>` : ""}</table>`
                         : (g.playing ? "" : '<p class="muted">No sessions yet.</p>')}
         </div>
         <div><h2>Info</h2><div class="box">${info}</div></div>
@@ -708,7 +810,11 @@ async function loadSettings() {
 }
 const renderFolders = () => {
   if ($("folders")) $("folders").innerHTML = foldersHtml();
-  if ($("autoStart") && S) $("autoStart").checked = !!S.startAtLogin;
+  // Same setting in the App card and the Steam card.
+  for (const id of ["autoStart", "autoStartSteam"]) if ($(id) && S) $(id).checked = !!S.startAtLogin;
+  if ($("steamInfo")) $("steamInfo").innerHTML = steamInfoHtml();
+  if ($("verTxt") && S) $("verTxt").textContent = S.version || "";
+  if ($("checkUpdates") && S) $("checkUpdates").checked = S.checkUpdates !== false;
 };
 function foldersHtml() {
   if (!S) return '<div class="muted fl-empty">Loading…</div>';
@@ -721,11 +827,43 @@ function foldersHtml() {
     <button class="ghost icon-btn" data-sact="remove" title="Remove from the list">${icon("trash-2", "sm")}</button>
   </div>`).join("");
 }
+function steamInfoHtml() {
+  const st = S?.steam;
+  if (!st) return '<div class="muted fl-empty">Loading…</div>';
+  if (!st.found) return '<div class="muted fl-empty">Steam is not installed on this PC, or GhostPlay cannot find it.</div>';
+  const imp = st.games.filter(x => x.imported).length;
+  return `<div class="frow2"><span class="fi">${icon("folder")}</span>
+    <div class="ft"><div class="fp">${esc(st.path)}</div>
+      <div class="fc">${st.games.length} game${st.games.length === 1 ? "" : "s"} installed · ${imp} imported${st.new ? ` · <b class="newc">${st.new} new</b>` : ""}</div></div></div>`;
+}
+function steamImport() {
+  const all = (S?.steam?.games || []).filter(x => !x.imported);
+  if (!all.length) return toast("All installed Steam games are already imported.");
+  const box = $("removeBox");
+  box.innerHTML = `<div class="modal confirm" role="dialog" aria-modal="true" aria-labelledby="impTitle">
+    <h2 id="impTitle">Import from Steam</h2>
+    <p class="sub">Choose the games to show in GhostPlay. You can remove a game later.</p>
+    <div class="implist">${all.map(x => `<label class="check"><input type="checkbox" value="${esc(x.appId)}" ${x.skipped ? "" : "checked"}>
+      <span class="nm">${esc(x.name)}</span><span class="muted">${x.gb} GB</span></label>`).join("")}</div>
+    <div class="btns"><button class="ghost" data-rm="no">Cancel</button><button class="play small" data-rm="yes">Import</button></div></div>`;
+  box.hidden = false;
+  box.onclick = async e => {
+    const b = e.target.closest("[data-rm]");
+    if (!b && e.target !== box) return;
+    if (b?.dataset.rm !== "yes") { box.hidden = true; return; }
+    const ids = [...box.querySelectorAll("input:checked")].map(i => i.value);
+    b.disabled = true;
+    try {
+      S = await api("/api/steam-import", { ids, shown: all.map(x => x.appId) });
+      box.hidden = true; render();
+      toast(ids.length ? `Importing ${ids.length} game${ids.length === 1 ? "" : "s"}. Covers come in a moment.` : "No games imported.");
+    } catch (err) { toast("Error: " + err.message); b.disabled = false; }
+  };
+}
 function settingsPage() {
   return `<div class="page" id="sp"><h1>Settings</h1><div class="sub">Where GhostPlay looks for games</div>
     <div class="card set">
-      <div class="card-head"><h3>Game folders</h3><button class="ghost icon-btn" data-sact="scan" title="Look for new games now">${icon("refresh-cw", "sm")}Scan now</button></div>
-      <div class="cap">GhostPlay checks these folders every minute. Each folder inside them counts as one game, so a game you install there shows up by itself.</div>
+      <div class="card-head"><div><h3>Game folders</h3><div class="cap">GhostPlay checks these folders every minute. Each folder inside is one game.</div></div><button class="ghost icon-btn" data-sact="scan" title="Look for new games now">${icon("refresh-cw", "sm")}Scan now</button></div>
       <div id="folders">${foldersHtml()}</div>
       <div class="addrow">
         <div class="sbox">${icon("folder-plus", "sm")}<input id="newFolder" type="text" placeholder="Paste a folder path, for example D:\\Games" autocomplete="off" spellcheck="false"></div>
@@ -735,15 +873,22 @@ function settingsPage() {
       <div class="cap note">When you remove a folder, its games keep their play history. You find them under All Games.</div>
     </div>
     <div class="card set">
-      <h3>App</h3>
+      <div class="card-head"><div><h3>${icon("steam", "mark")}Steam</h3><div class="cap">GhostPlay shows only the Steam games you import. Play starts them through Steam.</div></div><button class="ghost icon-btn" data-sact="steam" title="Choose Steam games to show">${icon("download", "sm")}Import games</button></div>
+      <div id="steamInfo">${steamInfoHtml()}</div>
+      <label class="check divrow"><input type="checkbox" id="autoStartSteam" ${S?.startAtLogin ? "checked" : ""}> Start GhostPlay when you sign in, so it also times games you start in Steam</label>
+      <div class="cap note">New Steam games are not added by themselves. They show here as "new" until you import or skip them.</div>
+    </div>
+    <div class="pair">
+    <div class="card set">
+      <div class="card-head"><div><h3>App</h3><div class="cap">GhostPlay must run to count play time.</div></div></div>
       <label class="check"><input type="checkbox" id="autoStart" ${S?.startAtLogin ? "checked" : ""}> Start GhostPlay when you sign in</label>
-      <div class="cap note">GhostPlay must run to count play time. When you close the window, it keeps running in the tray (menu bar on macOS). Use Quit in the tray menu to stop it.</div>
+      <div class="cap note">When you close the window, GhostPlay stays in the tray (menu bar on macOS). To stop it, use Quit there.</div>
     </div>
     <div class="card set">
-      <div class="card-head"><h3>Updates</h3><button class="ghost icon-btn" data-sact="update" title="Look for a new version now">${icon("refresh-cw", "sm")}Check now</button></div>
+      <div class="card-head"><div><h3>Updates</h3><div class="cap">You have GhostPlay <span id="verTxt">${esc(S?.version || "")}</span>.</div></div><button class="ghost icon-btn" data-sact="update" title="Look for a new version now">${icon("refresh-cw", "sm")}Check now</button></div>
       <label class="check"><input type="checkbox" id="checkUpdates" ${S?.checkUpdates !== false ? "checked" : ""}> Check for updates automatically</label>
-      <div class="cap note">You have GhostPlay ${esc(S?.version || "")}. GhostPlay asks GitHub once a day if a new version is out. It sends no personal data. You choose when to install.</div>
-    </div></div>`;
+      <div class="cap note">GhostPlay checks GitHub once a day. It sends no personal data, and you choose when to install.</div>
+    </div></div></div>`;
 }
 async function addFolder(path) {
   try {
@@ -765,6 +910,7 @@ $("view").addEventListener("click", async e => {
     if (act === "add") return addFolder($("newFolder").value);
     if (act === "scan") { await api("/api/scan", {}); toast("Scanning your game folders…"); return; }
     if (act === "update") return checkUpdate(true);
+    if (act === "steam") return steamImport();
     if (act === "browse") return browseFolder(b);
     if (act === "open") { S = await api("/api/folders", { action: "open", path }); return; }
     if (act === "remove") {
@@ -783,8 +929,8 @@ $("view").addEventListener("change", async e => {
     try { S = await api("/api/update-setting", { enabled: e.target.checked }); } catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
     return;
   }
-  if (e.target.id !== "autoStart") return;
-  try { S = await api("/api/autostart", { enabled: e.target.checked }); } catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
+  if (e.target.id !== "autoStart" && e.target.id !== "autoStartSteam") return;
+  try { S = await api("/api/autostart", { enabled: e.target.checked }); renderFolders(); } catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
 });
 
 document.querySelector(".nav").addEventListener("click", e => {
@@ -793,13 +939,20 @@ document.querySelector(".nav").addEventListener("click", e => {
   ui.view = b.dataset.view; saveUi(); render(); $("main").scrollTop = 0;
 });
 $("list").addEventListener("click", e => { const it = e.target.closest(".item"); if (it) openGame(it.dataset.name); });
+// Buttons in an empty list (sidebar or library page).
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-empty]"); if (!b) return;
+  if (b.dataset.empty === "all") ui.scope = "all";
+  if (b.dataset.empty === "clear") { $("q").value = ""; ui.status = ""; $("fStatus").value = ""; ui.fav = false; }
+  saveUi(); render();
+});
 $("view").addEventListener("click", async e => {
   const card = e.target.closest(".gcard, .hbar.link"); if (card) return openGame(card.dataset.name);
   const b = e.target.closest("[data-act]"); if (!b || b.tagName === "SELECT") return;
   const g = findGame(ui.selected); if (!g) return;
   try {
     if (b.dataset.act === "back") { ui.view = "grid"; saveUi(); render(); }
-    if (b.dataset.act === "play") { starting[g.name] = Date.now(); render(); await api("/api/launch", { name: g.name }); toast("Starting " + g.name + "…"); }
+    if (b.dataset.act === "play") { starting[g.name] = Date.now(); render(); await api("/api/launch", { name: g.name }); toast(g.steam ? "Starting " + g.name + " with Steam…" : "Starting " + g.name + "…"); }
     if (b.dataset.act === "folder") await api("/api/folder", { name: g.name });
     if (b.dataset.act === "fav") setField(g.name, "favorite", !g.favorite);
     if (b.dataset.act === "art") { artMenuOpen = !artMenuOpen; render(); return; }
@@ -854,17 +1007,19 @@ function openDD(sel) {
     m.appendChild(b);
   });
   document.body.appendChild(m);
-  const box = (sel.closest(".theme-top") || sel).getBoundingClientRect();
+  const box = (sel.closest(".theme-top, .pick") || sel).getBoundingClientRect();
   m.style.minWidth = box.width + "px";
   const h = m.offsetHeight, w = m.offsetWidth;
   m.style.top = (box.bottom + 4 + h > innerHeight - 8 ? Math.max(8, box.top - 4 - h) : box.bottom + 4) + "px";
-  m.style.left = Math.max(8, Math.min(box.left, innerWidth - w - 8)) + "px";
+  // A small icon button: line up the right edges, so the menu stays near it.
+  const left = box.width < w ? box.right - w : box.left;
+  m.style.left = Math.max(8, Math.min(left, innerWidth - w - 8)) + "px";
   dd = { sel, menu: m, act: -1 };
   setAct(Math.max(0, sel.selectedIndex));
 }
 document.addEventListener("mousedown", e => {
   if (dd && dd.menu.contains(e.target)) return;
-  const s = e.target.closest("select") || e.target.closest(".theme-top")?.querySelector("select");
+  const s = e.target.closest("select") || e.target.closest(".theme-top, .pick")?.querySelector("select");
   if (s) { e.preventDefault(); const same = dd && dd.sel === s; closeDD(); if (!same) { s.focus(); openDD(s); } return; }
   closeDD();
 });
@@ -887,7 +1042,8 @@ addEventListener("resize", closeDD);
 document.addEventListener("wheel", e => { if (dd && !dd.menu.contains(e.target)) closeDD(); }, { capture: true, passive: true });
 addEventListener("blur", closeDD);
 $("theme").addEventListener("change", e => { setTheme(e.target.value); render(); });
-$("sort").addEventListener("change", e => { ui.sort = e.target.value; saveUi(); render(); });
+const sortTitle = () => { $("sortPick").title = "Sort: " + $("sort").selectedOptions[0].textContent; };
+$("sort").addEventListener("change", e => { ui.sort = e.target.value; saveUi(); sortTitle(); render(); });
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
   if (e.key === "Escape" && !$("removeBox").hidden) { $("removeBox").hidden = true; return; }
@@ -897,7 +1053,7 @@ document.addEventListener("keydown", e => {
   const n = gs[Math.max(0, Math.min(gs.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
   if (n) { openGame(n.name); e.preventDefault(); }
 });
-// Chart tooltip
+// Tooltip for anything with data-tip (chart bars, Steam notes)
 document.addEventListener("mousemove", e => {
   const t = e.target.closest?.("[data-tip]"), tip = $("tip");
   if (!t) { tip.style.display = "none"; return; }
@@ -933,7 +1089,7 @@ window.addEventListener("hashchange", () => { readHash(); render(); });
   $("theme").value = document.documentElement.dataset.theme;
   setTheme($("theme").value);
   readHash();
-  $("sort").value = ui.sort; $("fFav").classList.toggle("on", ui.fav);
+  $("sort").value = ui.sort; sortTitle(); $("fFav").classList.toggle("on", ui.fav);
   await refresh();
   if (L) { $("fStatus").innerHTML += L.statuses.map(s => `<option>${esc(s)}</option>`).join(""); $("fStatus").value = ui.status; render(); }
   T.event.listen("data-changed", refresh);

@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.4.0",
+    "date": "2026-12-09",
+    "title": "Steam import and library cleanup",
+    "items": [
+      "Import your installed Steam games. You pick which games to show, and Play starts them through Steam.",
+      "Your Steam play time shows in the game's history, and GhostPlay adds the time you played in Steam while it was closed.",
+      "Uninstall a game from its ⋯ menu, or remove it from your library. Uninstalled games keep their history.",
+      "GhostPlay forgets uninstalled games that you never played.",
+      "The game counts next to Installed and All Games now follow your search and filters.",
+      "An empty list now tells you why, with buttons to show all games or to clear the filters.",
+      "Cleaner Settings page, larger sidebar covers, and a spinner while a cover loads."
+    ]
+  },
+  {
     "version": "0.3.2",
     "date": "2026-12-07",
     "title": "Clearer update window",
