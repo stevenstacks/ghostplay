@@ -199,6 +199,9 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .dd-menu button.cur { color: var(--accent2); font-weight: 600; }
   .dd-menu button.cur::after { content: ""; width: 14px; height: 14px; flex: none; background: currentColor;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat; }
+  .dd-section { display: flex; align-items: center; gap: 10px; margin-top: 4px; padding: 8px 10px 5px; color: var(--muted);
+                font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+  .dd-section::after { content: ""; flex: 1; height: 1px; background: var(--line); }
   .theme-top .i { pointer-events: none; }  .theme-top:hover { color: var(--text); background: rgba(var(--fade-rgb),.9); }
   .theme-top select { background-color: transparent; border: 0; padding: 0 8px; height: 32px; font-size: 13px; outline: none; color: var(--text); }
 
@@ -224,13 +227,16 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
 
   /* Grid */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 18px; }
+  .grid-section { display: flex; align-items: center; gap: 14px; margin: 32px 0 22px; }
+  .grid-section::after { content: ""; flex: 1; height: 1px; background: var(--line); }
   .gcard { cursor: pointer; }
   .gcover { position: relative; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; display: grid; place-items: center;
             font-size: 34px; font-weight: 700; color: #111; box-shadow: 0 6px 18px rgba(0,0,0,.45); transition: transform .15s, box-shadow .15s; }
   .gcard:hover .gcover { transform: translateY(-3px); box-shadow: 0 10px 26px rgba(0,0,0,.6), 0 0 0 2px var(--muted); }
   .gcard.dim .gcover { filter: grayscale(.8) brightness(.6); }
-  .gbadges { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; pointer-events: none; }
+  .gbadges { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; justify-content: space-between; pointer-events: none; }
   .pill { background: rgba(var(--fade-rgb),.85); border-radius: 99px; padding: 2px 8px; font-size: 11px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; gap: 5px; }
+  .gbadges .pill.fav-badge { width: 26px; height: 26px; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--fav); }
   .gname { margin-top: 8px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gmeta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -378,7 +384,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   <div class="filters">
     <div class="sbox"><span data-i="search" data-c="sm"></span><input id="q" type="search" placeholder="Search games…" autocomplete="off"></div>
     <div class="frow">
-      <select id="fStatus" title="Filter by status"><option value="">All statuses</option></select>
+      <select id="fStatus" title="Filter by status or platform"><option value="">All statuses</option></select>
       <button class="chip" id="fFav" title="Favorites only"><span data-i="star" data-c="sm"></span></button>
       <label class="chip pick" id="sortPick" title="Sort: Last played"><span data-i="arrow-down-wide-narrow" data-c="sm"></span>
         <select id="sort" aria-label="Sort">
@@ -511,7 +517,7 @@ const fileUrl = p => T.core.convertFileSrc(String(p).replace(/^covers\//, ""), "
 // ================= state =================
 let L = null;
 const ui = JSON.parse(localStorage.getItem("ghostplay.ui") || localStorage.getItem("ghoststack.ui") || localStorage.getItem("gamestack.ui") || localStorage.getItem("gameTracker.ui") || "{}");
-ui.view ??= "grid"; ui.sort ??= "last"; ui.status ??= ""; ui.fav ??= false; ui.scope ??= "installed";
+ui.view ??= "grid"; ui.sort ??= "last"; ui.status ??= ""; ui.platform ??= ""; ui.fav ??= false; ui.scope ??= "installed";
 const saveUi = () => localStorage.setItem("ghostplay.ui", JSON.stringify(ui));
 let starting = {};
 let artMenuOpen = false;   // the poster/banner menu on the game page
@@ -521,9 +527,11 @@ function matchGames() {
   if (!L) return [];
   const show = $("showHidden").checked, q = $("q").value.trim().toLowerCase();
   return L.games.filter(g => (show || !g.hidden) && (!q || g.name.toLowerCase().includes(q))
-    && (!ui.status || statusOf(g) === ui.status) && (!ui.fav || g.favorite));
+    && (!ui.status || statusOf(g) === ui.status)
+    && (!ui.platform || (ui.platform === "steam" && g.steam))
+    && (!ui.fav || g.favorite));
 }
-const filtersOn = () => !!($("q").value.trim() || ui.status || ui.fav);
+const filtersOn = () => !!($("q").value.trim() || ui.status || ui.platform || ui.fav);
 function visibleGames() {
   if (!L) return [];
   const sorters = {
@@ -631,14 +639,18 @@ function render() {
 
 function gridPage(games) {
   if (!games.length) return `<div class="empty"><div>${emptyHtml()}</div></div>`;
+  const cards = items => items.map(g => `
+    <div class="gcard ${g.hidden || !g.installed ? "dim" : ""}" data-name="${esc(g.name)}" title="${esc(g.name)}">
+      ${art(g, "gcover", `<div class="gbadges"><span>${g.playing ? '<span class="pill"><span class="dot"></span>Playing</span>' : ""}</span>
+        <span>${g.favorite ? `<span class="pill fav-badge">${icon("star", "sm filled")}</span>` : ""}</span></div>`)}
+      <div class="gname">${esc(g.name)}</div>
+      <div class="gmeta">${g.minutes ? hours(g.minutes) + " h" : "Not played"} · ${esc(statusOf(g))}${g.installed ? "" : " · Uninstalled"}</div>
+    </div>`).join("");
+  const uninstalled = ui.scope === "all" ? games.filter(g => !g.installed) : [];
+  const primary = uninstalled.length ? games.filter(g => g.installed) : games;
   return `<div class="page"><h1>Library</h1><div class="sub">${games.length} game${games.length === 1 ? "" : "s"}</div>
-    <div class="grid">${games.map(g => `
-      <div class="gcard ${g.hidden || !g.installed ? "dim" : ""}" data-name="${esc(g.name)}" title="${esc(g.name)}">
-        ${art(g, "gcover", `<div class="gbadges"><span>${g.playing ? '<span class="pill"><span class="dot"></span>Playing</span>' : ""}</span>
-          <span>${g.favorite ? `<span class="pill star">${icon("star", "sm filled")}</span>` : ""}</span></div>`)}
-        <div class="gname">${esc(g.name)}</div>
-        <div class="gmeta">${g.minutes ? hours(g.minutes) + " h" : "Not played"} · ${esc(statusOf(g))}${g.installed ? "" : " · Uninstalled"}</div>
-      </div>`).join("")}</div></div>`;
+    ${primary.length ? `<div class="grid">${cards(primary)}</div>` : ""}
+    ${uninstalled.length ? `<h2 class="grid-section">Uninstalled</h2><div class="grid">${cards(uninstalled)}</div>` : ""}</div>`;
 }
 
 function detail(g) {
@@ -949,7 +961,7 @@ $("list").addEventListener("click", e => { const it = e.target.closest(".item");
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-empty]"); if (!b) return;
   if (b.dataset.empty === "all") ui.scope = "all";
-  if (b.dataset.empty === "clear") { $("q").value = ""; ui.status = ""; $("fStatus").value = ""; ui.fav = false; }
+  if (b.dataset.empty === "clear") { $("q").value = ""; ui.status = ""; ui.platform = ""; $("fStatus").value = ""; ui.fav = false; }
   saveUi(); render();
 });
 $("view").addEventListener("click", async e => {
@@ -982,7 +994,12 @@ $("view").addEventListener("change", e => {
 });
 $("q").addEventListener("input", render);
 $("showHidden").addEventListener("change", render);
-$("fStatus").addEventListener("change", e => { ui.status = e.target.value; saveUi(); render(); });
+$("fStatus").addEventListener("change", e => {
+  const value = e.target.value;
+  ui.platform = value.startsWith("platform:") ? value.slice(9) : "";
+  ui.status = ui.platform ? "" : value;
+  saveUi(); render();
+});
 $("fFav").addEventListener("click", () => { ui.fav = !ui.fav; saveUi(); render(); });
 $("scope").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { ui.scope = b.dataset.scope; saveUi(); render(); } });
 // ---- Custom dropdown menu for every <select> (the native popup cannot follow the theme) ----
@@ -990,8 +1007,9 @@ let dd = null;
 function closeDD() { if (dd) { dd.menu.remove(); dd = null; } }
 function setAct(i) {
   dd.act = i;
-  [...dd.menu.children].forEach((b, j) => b.classList.toggle("act", j === i));
-  const b = dd.menu.children[i], m = dd.menu;
+  const buttons = [...dd.menu.querySelectorAll("button")];
+  buttons.forEach((b, j) => b.classList.toggle("act", j === i));
+  const b = buttons[i], m = dd.menu;
   if (b) { if (b.offsetTop < m.scrollTop) m.scrollTop = b.offsetTop - 4; else if (b.offsetTop + b.offsetHeight > m.scrollTop + m.clientHeight) m.scrollTop = b.offsetTop + b.offsetHeight - m.clientHeight + 4; }
 }
 function pickDD(i) {
@@ -1004,7 +1022,15 @@ function openDD(sel) {
   closeDD();
   const m = document.createElement("div");
   m.className = "dd-menu"; m.setAttribute("role", "listbox");
+  let group = null;
   [...sel.options].forEach((o, i) => {
+    const parent = o.parentElement;
+    if (parent.tagName === "OPTGROUP" && parent !== group) {
+      const heading = document.createElement("div");
+      heading.className = "dd-section"; heading.textContent = parent.label; heading.setAttribute("role", "presentation");
+      m.appendChild(heading);
+    }
+    group = parent;
     const b = document.createElement("button");
     b.type = "button"; b.textContent = o.textContent; b.setAttribute("role", "option");
     if (i === sel.selectedIndex) b.classList.add("cur");
@@ -1031,7 +1057,7 @@ document.addEventListener("mousedown", e => {
 });
 document.addEventListener("keydown", e => {
   if (dd) {
-    const n = dd.menu.children.length;
+    const n = dd.menu.querySelectorAll("button").length;
     if (e.key === "ArrowDown") setAct((dd.act + 1) % n);
     else if (e.key === "ArrowUp") setAct((dd.act - 1 + n) % n);
     else if (e.key === "Home") setAct(0);
@@ -1097,7 +1123,12 @@ window.addEventListener("hashchange", () => { readHash(); render(); });
   readHash();
   $("sort").value = ui.sort; sortTitle(); $("fFav").classList.toggle("on", ui.fav);
   await refresh();
-  if (L) { $("fStatus").innerHTML += L.statuses.map(s => `<option>${esc(s)}</option>`).join(""); $("fStatus").value = ui.status; render(); }
+  if (L) {
+    $("fStatus").innerHTML += L.statuses.map(s => `<option>${esc(s)}</option>`).join("")
+      + `<optgroup label="Platform"><option value="platform:steam">Steam</option></optgroup>`;
+    $("fStatus").value = ui.platform ? `platform:${ui.platform}` : ui.status;
+    render();
+  }
   T.event.listen("data-changed", refresh);
   setInterval(refresh, 60000);
   api("/api/settings").then(s => { $("appVer").textContent = "v" + s.version; }).catch(() => {});
