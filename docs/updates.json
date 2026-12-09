@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.4.2",
+    "date": "2026-12-09",
+    "title": "Library filters and organization",
+    "items": [
+      "All Games puts uninstalled games in their own section below an Uninstalled divider.",
+      "Filter your library by platform. Steam is the first platform filter.",
+      "Favorite stars on covers now use the sidebar favorite color, inside a round badge at the top-right."
+    ]
+  },
+  {
     "version": "0.4.1",
     "date": "2026-12-09",
     "title": "Smoother update window",
