@@ -3,6 +3,7 @@
 //! (after a Play click, a folder change or "Scan now").
 
 use crate::steam;
+use crate::steamlib;
 use crate::wiki;
 use crate::store::*;
 use chrono::{Local, NaiveDateTime};
@@ -21,6 +22,8 @@ use tauri::{AppHandle, Emitter};
 pub struct Game {
     pub name: String,
     pub folder: String,
+    /// Set for games imported from Steam.
+    pub steam_id: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +46,8 @@ pub struct Core {
     pub live: BTreeMap<String, Live>,
     pub data: Value,
     pub known: HashSet<String>,
+    /// Games whose cover is being fetched now (the window shows a loader).
+    pub fetching: HashSet<String>,
 }
 
 impl Shared {
@@ -74,11 +79,14 @@ impl Shared {
     }
     /// Save a session. Very short starts (under one minute) are not saved.
     pub fn add_session(&self, name: &str, start: NaiveDateTime, end: NaiveDateTime) {
+        self.add_session_from(name, start, end, "");
+    }
+    pub fn add_session_from(&self, name: &str, start: NaiveDateTime, end: NaiveDateTime, source: &str) {
         let minutes = ((end - start).num_seconds() as f64 / 60.0 * 10.0).round() / 10.0;
         if minutes < 1.0 {
             return;
         }
-        let s = Session { game: name.into(), start: fmt_time(start), end: fmt_time(end), minutes };
+        let s = Session { game: name.into(), start: fmt_time(start), end: fmt_time(end), minutes, source: source.into() };
         if let Err(e) = append_session(&self.file("sessions.csv"), &s) {
             log(&self.dir, &format!("Cannot save session for {name}: {e}"));
         } else {
@@ -125,15 +133,95 @@ pub fn game_list(cfg: &Config) -> Vec<Game> {
             }
             let raw = e.file_name().to_string_lossy().to_string();
             let name = raw.strip_suffix(".app").unwrap_or(&raw).to_string();
-            list.push(Game { name, folder: trim_sep(&e.path().to_string_lossy()) });
+            list.push(Game { name, folder: trim_sep(&e.path().to_string_lossy()), steam_id: None });
         }
     }
     for g in &cfg.extra_games {
         if !g.name.trim().is_empty() && !g.folder.trim().is_empty() && Path::new(&g.folder).is_dir() {
-            list.push(Game { name: g.name.clone(), folder: trim_sep(&g.folder) });
+            list.push(Game { name: g.name.clone(), folder: trim_sep(&g.folder), steam_id: None });
+        }
+    }
+    // Only Steam games the user imported. A folder game with the same name wins.
+    if !cfg.steam_games.is_empty() {
+        for sg in steam_installed(cfg) {
+            if cfg.steam_games.contains(&sg.app_id) && !list.iter().any(|g| g.name == sg.name) {
+                list.push(Game { name: sg.name, folder: sg.folder, steam_id: Some(sg.app_id) });
+            }
         }
     }
     list
+}
+
+/// The Steam folder, looked up once (the lookup starts a program on Windows).
+pub fn steam_root(cfg: &Config) -> Option<PathBuf> {
+    static ROOT: Mutex<Option<(String, Option<PathBuf>)>> = Mutex::new(None);
+    let mut r = ROOT.lock().unwrap();
+    if r.as_ref().map(|(k, _)| k != &cfg.steam_path).unwrap_or(true) {
+        *r = Some((cfg.steam_path.clone(), steamlib::steam_root(&cfg.steam_path)));
+    }
+    r.as_ref().and_then(|(_, p)| p.clone())
+}
+
+pub fn steam_installed(cfg: &Config) -> Vec<steamlib::SteamGame> {
+    steam_root(cfg).map(|r| steamlib::installed(&r)).unwrap_or_default()
+}
+
+/// Steam time that GhostPlay did not see (GhostPlay was not running).
+/// Steam keeps only a total per game, so: new Steam total - old total - time GhostPlay tracked.
+/// The first check keeps Steam's total as "before GhostPlay".
+fn steam_sync(sh: &Shared, core: &mut Core, sessions: &[Session]) -> bool {
+    if core.cfg.steam_games.is_empty() {
+        return false;
+    }
+    let Some(root) = steam_root(&core.cfg) else { return false };
+    let times = steamlib::playtimes(&root);
+    let now = now();
+    let mut changed = false;
+    let ids: Vec<(String, String)> = core
+        .reg
+        .iter()
+        .filter_map(|(n, e)| e.app_id.clone().filter(|id| core.cfg.steam_games.contains(id)).map(|id| (n.clone(), id)))
+        .collect();
+    for (name, id) in ids {
+        // A running game: Steam writes its time only at the end.
+        if core.live.contains_key(&name) {
+            continue;
+        }
+        let (total, last) = times.get(&id).copied().unwrap_or((0.0, 0));
+        let e = core.reg.get_mut(&name).unwrap();
+        let last_time = chrono::DateTime::from_timestamp(last, 0).filter(|_| last > 0).map(|t| fmt_time(t.with_timezone(&Local).naive_local()));
+        if last_time.is_some() && e.steam_last != last_time {
+            e.steam_last = last_time;
+            changed = true;
+        }
+        match e.steam_minutes {
+            None => {
+                e.steam_before = (total > 0.0).then_some(total);
+            }
+            Some(known) if total > known => {
+                let since = e.steam_synced.as_deref().and_then(parse_time);
+                let mine: Vec<&Session> = sessions
+                    .iter()
+                    .filter(|s| s.game == name && s.source.is_empty() && since.map(|t| parse_time(&s.end).map(|x| x > t).unwrap_or(false)).unwrap_or(true))
+                    .collect();
+                let tracked: f64 = mine.iter().map(|s| s.minutes).sum();
+                let missed = total - known - tracked;
+                // Steam also counts launch scripts and rounds to minutes: allow for that per session.
+                if missed >= 2.0 + 1.5 * mine.len() as f64 {
+                    let end = chrono::DateTime::from_timestamp(last, 0).map(|t| t.with_timezone(&Local).naive_local()).filter(|t| *t <= now).unwrap_or(now);
+                    sh.add_session_from(&name, end - chrono::Duration::seconds((missed * 60.0) as i64), end, "steam");
+                    log(&sh.dir, &format!("Steam time added: {name}  {missed} min"));
+                }
+            }
+            // Same total: keep the old check time, so a session Steam has not counted yet still counts later.
+            Some(known) if total == known => continue,
+            Some(_) => {}
+        }
+        e.steam_minutes = Some(total);
+        e.steam_synced = Some(fmt_time(now));
+        changed = true;
+    }
+    changed
 }
 
 pub fn trim_sep(p: &str) -> String {
@@ -266,6 +354,13 @@ fn build_data(dir: &Path, core: &Core, user: &UserData, sessions: &[Session]) ->
         minutes += core.cfg.manual_hours.get(n).copied().unwrap_or(0.0) * 60.0;
         let g = core.games.iter().find(|g| &g.name == n);
         let r = core.reg.get(n);
+        let steam_id = r.and_then(|r| r.app_id.clone()).filter(|id| core.cfg.steam_games.contains(id));
+        let steam_before = r.and_then(|r| r.steam_before).filter(|_| steam_id.is_some());
+        minutes += steam_before.unwrap_or(0.0);
+        // Steam's last-played date counts too, for play outside GhostPlay.
+        if let Some(t) = r.and_then(|r| r.steam_last.as_deref()).filter(|_| steam_id.is_some()).and_then(parse_time) {
+            last = last.max(Some(t));
+        }
         let u = user.get(n);
         let custom_cover = u.and_then(|u| u.cover.clone()).filter(|c| dir.join(c).exists());
         let custom_hero = u.and_then(|u| u.hero.clone()).filter(|c| dir.join(c).exists());
@@ -276,7 +371,7 @@ fn build_data(dir: &Path, core: &Core, user: &UserData, sessions: &[Session]) ->
                 o.insert("hero".into(), json!(h));
             }
         }
-        let can_launch = g.is_some() && (r.and_then(|r| r.exe.as_ref()).is_some() || core.cfg.launch_exe.contains_key(n));
+        let can_launch = g.is_some() && (steam_id.is_some() || r.and_then(|r| r.exe.as_ref()).is_some() || core.cfg.launch_exe.contains_key(n));
         games.push(json!({
             "name": n,
             "folder": g.map(|g| g.folder.clone()).or_else(|| r.and_then(|r| r.folder.clone())),
@@ -286,18 +381,22 @@ fn build_data(dir: &Path, core: &Core, user: &UserData, sessions: &[Session]) ->
             "customCover": custom_cover.is_some(),
             "customHero": custom_hero.is_some(),
             "canLaunch": can_launch,
+            "steam": steam_id,
+            "steamBefore": steam_before,
             "minutes": (minutes * 10.0).round() / 10.0,
-            "sessions": mine.len() + live.is_some() as usize,
+            // The Steam total shows as one row in the history, so it counts as one.
+            "sessions": mine.len() + live.is_some() as usize + steam_before.is_some() as usize,
             "lastPlayed": last.map(fmt_time),
             "firstPlayed": first.map(fmt_time),
             "playing": live.is_some(),
+            "loading": core.fetching.contains(n),
             "playingSince": live.map(|l| fmt_time(l.start)),
             "status": u.and_then(|u| u.status.clone()),
             "favorite": u.and_then(|u| u.favorite).unwrap_or(false),
             "hidden": u.and_then(|u| u.hidden).unwrap_or(false),
         }));
     }
-    let all: Vec<Value> = sessions.iter().map(|s| json!({ "game": s.game, "start": s.start, "end": s.end, "minutes": s.minutes })).collect();
+    let all: Vec<Value> = sessions.iter().map(|s| json!({ "game": s.game, "start": s.start, "end": s.end, "minutes": s.minutes, "source": s.source })).collect();
     let data = json!({ "generated": fmt_time(now), "statuses": STATUSES, "games": games, "sessions": all });
     (data, names.into_iter().collect())
 }
@@ -308,12 +407,15 @@ fn add_new_games(dir: &Path, reg: &mut Registry, games: &[Game]) -> bool {
     for g in games {
         match reg.get_mut(&g.name) {
             None => {
-                reg.insert(g.name.clone(), Entry { folder: Some(g.folder.clone()), first_seen: Some(fmt_time(now())), ..Default::default() });
+                reg.insert(g.name.clone(), Entry { folder: Some(g.folder.clone()), first_seen: Some(fmt_time(now())), app_id: g.steam_id.clone(), ..Default::default() });
                 log(dir, &format!("New game found: {}", g.name));
                 changed = true;
             }
-            Some(e) if e.folder.as_deref() != Some(g.folder.as_str()) => {
+            Some(e) if e.folder.as_deref() != Some(g.folder.as_str()) || (g.steam_id.is_some() && e.app_id != g.steam_id) => {
                 e.folder = Some(g.folder.clone());
+                if g.steam_id.is_some() {
+                    e.app_id = g.steam_id.clone();
+                }
                 changed = true;
             }
             _ => {}
@@ -350,6 +452,7 @@ fn forget_unused(dir: &Path, core: &mut Core, user: &mut UserData, sessions: &[S
                 && !core.live.contains_key(*n)
                 && !sessions.iter().any(|s| &s.game == *n)
                 && !core.cfg.manual_hours.contains_key(*n)
+                && core.reg[*n].steam_before.is_none()
                 && !u.and_then(|u| u.favorite).unwrap_or(false)
                 && u.map(|u| u.cover.is_none() && u.hero.is_none()).unwrap_or(true)
                 && matches!(u.and_then(|u| u.status.as_deref()), None | Some("") | Some("Backlog") | Some("Plan to play") | Some("Playing"))
@@ -366,6 +469,11 @@ fn forget_unused(dir: &Path, core: &mut Core, user: &mut UserData, sessions: &[S
     !gone.is_empty()
 }
 
+/// Covers are tried once per start. A game added again (new first-seen time) is tried again.
+fn cover_key(name: &str, e: &Entry, cfg: &Config) -> String {
+    format!("{name}|{}|{}", cfg.cover_app_id(name).unwrap_or_default(), e.first_seen.as_deref().unwrap_or(""))
+}
+
 /// Fetch what is missing: cover, details, tags (network), and the exe for Play.
 fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSet<String>) -> bool {
     let covers = dir.join("covers");
@@ -374,12 +482,14 @@ fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSe
     let mut changed = false;
     for (name, e) in reg.iter_mut() {
         // Cover: once per tracker start. A new app ID in coverAppIds replaces the old cover.
-        let want = cfg.cover_app_id(name);
+        // Steam games: their own app ID, never a name search (it can find another game).
+        let want = cfg.cover_app_id(name).or_else(|| e.app_id.clone().filter(|id| cfg.steam_games.contains(id)));
         let missing_file = e.cover.as_ref().map(|c| !dir.join(c).exists()).unwrap_or(true);
-        let need = missing_file || (want.is_some() && e.app_id != want);
-        let key = format!("{name}|{}", want.clone().unwrap_or_default());
+        let wrong = want.as_ref().is_some_and(|w| e.app_id.as_ref() != Some(w) || e.cover.as_deref() != Some(format!("covers/{w}.jpg").as_str()));
+        let need = missing_file || wrong;
+        let key = cover_key(name, e, cfg);
         if need && tried.insert(key) {
-            match steam::find_app_id(name, e.folder.as_deref(), cfg) {
+            match want.clone().or_else(|| steam::find_app_id(name, e.folder.as_deref(), cfg)) {
                 Some(id) if steam::get_cover(&id, &covers) => {
                     e.app_id = Some(id.clone());
                     e.cover = Some(format!("covers/{id}.jpg"));
@@ -399,7 +509,7 @@ fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSe
         // Not on Steam (for example a console game in an emulator): box art and details from
         // Wikipedia and Wikidata, once per tracker start.
         let no_cover = e.cover.as_ref().map(|c| !dir.join(c).exists()).unwrap_or(true);
-        if e.app_id.is_none() && (no_cover || e.meta.is_none()) && tried.insert(format!("wiki|{name}")) {
+        if e.app_id.is_none() && (no_cover || e.meta.is_none()) && tried.insert(format!("wiki|{name}|{}", e.first_seen.as_deref().unwrap_or(""))) {
             match wiki::lookup(dir, name) {
                 Some(r) => {
                     if r.cover.is_some() {
@@ -414,7 +524,7 @@ fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSe
         }
         // Details: once per app ID.
         if let Some(id) = e.app_id.clone() {
-            if e.meta_app_id.as_deref() != Some(id.as_str()) && tried.insert(format!("meta|{name}|{id}")) {
+            if e.meta_app_id.as_deref() != Some(id.as_str()) && tried.insert(format!("meta|{name}|{id}|{}", e.first_seen.as_deref().unwrap_or(""))) {
                 if let Some(meta) = steam::get_meta(dir, name, &id, &cfg.steam_language) {
                     e.meta = Some(meta);
                     e.meta_app_id = Some(id);
@@ -424,7 +534,7 @@ fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSe
         }
         // Older entries have no Steam tags yet.
         if let (Some(id), Some(Value::Object(m))) = (e.app_id.clone(), e.meta.as_mut()) {
-            if !m.contains_key("tags") && tried.insert(format!("tags|{name}")) {
+            if !m.contains_key("tags") && tried.insert(format!("tags|{name}|{}", e.first_seen.as_deref().unwrap_or(""))) {
                 let tags = steam::get_tags(&id);
                 if !tags.is_empty() {
                     m.insert("tags".into(), json!(tags));
@@ -494,10 +604,22 @@ fn tick(app: &AppHandle, sh: &Shared, sys: &mut System, tried: &mut HashSet<Stri
         sh.save_live(&core.live);
         core.cfg = cfg.clone();
         core.games = games;
+        // Same test as fill_missing: no cover file and not tried since start.
+        let covers_dir = dir.clone();
+        core.fetching = core
+            .reg
+            .iter()
+            .filter(|(n, e)| e.cover.as_ref().map(|c| !covers_dir.join(c).exists()).unwrap_or(true) && !tried.contains(&cover_key(n, e, &cfg)))
+            .map(|(n, _)| n.clone())
+            .collect();
         let mut user = sh.user_data();
-        if forget_unused(&dir, &mut core, &mut user, &read_sessions(&sh.file("sessions.csv"))) {
+        let sessions = read_sessions(&sh.file("sessions.csv"));
+        if forget_unused(&dir, &mut core, &mut user, &sessions) {
             let _ = write_json(&sh.file("games.json"), &core.reg);
             sh.save_user_data(&user);
+        }
+        if steam_sync(sh, &mut core, &sessions) {
+            let _ = write_json(&sh.file("games.json"), &core.reg);
         }
         sh.rebuild(&mut core);
         core.reg.clone()
@@ -505,7 +627,9 @@ fn tick(app: &AppHandle, sh: &Shared, sys: &mut System, tried: &mut HashSet<Stri
     let _ = app.emit("data-changed", ());
 
     // Network work happens without the lock, so the window stays fast.
-    if fill_missing(&dir, &mut reg, &cfg, tried) {
+    let changed = fill_missing(&dir, &mut reg, &cfg, tried);
+    let was_fetching = !std::mem::take(&mut sh.core.lock().unwrap().fetching).is_empty();
+    if changed {
         let mut core = sh.core.lock().unwrap();
         // Take the fetched details. Skip games removed meanwhile.
         for (name, e) in reg {
@@ -516,6 +640,9 @@ fn tick(app: &AppHandle, sh: &Shared, sys: &mut System, tried: &mut HashSet<Stri
         let _ = write_json(&sh.file("games.json"), &core.reg);
         sh.rebuild(&mut core);
         drop(core);
+        let _ = app.emit("data-changed", ());
+    } else if was_fetching {
+        sh.rebuild(&mut sh.core.lock().unwrap());
         let _ = app.emit("data-changed", ());
     }
 }
@@ -592,11 +719,12 @@ mod tests {
     fn core_with(names: &[&str], installed: &[&str]) -> Core {
         Core {
             cfg: Config::default(),
-            games: installed.iter().map(|n| Game { name: n.to_string(), folder: format!("D:/g/{n}") }).collect(),
+            games: installed.iter().map(|n| Game { name: n.to_string(), folder: format!("D:/g/{n}"), steam_id: None }).collect(),
             reg: names.iter().map(|n| (n.to_string(), Entry::default())).collect(),
             live: BTreeMap::new(),
             data: Value::Null,
             known: HashSet::new(),
+            fetching: HashSet::new(),
         }
     }
 
@@ -609,7 +737,7 @@ mod tests {
         user.insert("Gta".into(), UserEntry { status: Some("Playing".into()), ..Default::default() });
         user.insert("Fav".into(), UserEntry { favorite: Some(true), ..Default::default() });
         user.insert("Done".into(), UserEntry { status: Some("Completed".into()), ..Default::default() });
-        let sessions = vec![Session { game: "Re2".into(), start: "2026-12-01T10:00:00".into(), end: "2026-12-01T12:00:00".into(), minutes: 120.0 }];
+        let sessions = vec![Session { game: "Re2".into(), start: "2026-12-01T10:00:00".into(), end: "2026-12-01T12:00:00".into(), minutes: 120.0, source: String::new() }];
         assert!(forget_unused(&dir, &mut core, &mut user, &sessions));
         let left: Vec<&str> = core.reg.keys().map(|s| s.as_str()).collect();
         assert_eq!(left, ["Done", "Fav", "Mio", "Re2"]);
@@ -619,13 +747,61 @@ mod tests {
     #[test]
     fn sessions_survive_a_rewrite() {
         let path = std::env::temp_dir().join("ghostplay-test-sessions.csv");
-        let list = vec![Session { game: "A \"quoted\" game".into(), start: "2026-12-01T10:00:00".into(), end: "2026-12-01T10:30:00".into(), minutes: 30.5 }];
+        let list = vec![Session { game: "A \"quoted\" game".into(), start: "2026-12-01T10:00:00".into(), end: "2026-12-01T10:30:00".into(), minutes: 30.5, source: "steam".into() }];
         write_sessions(&path, &list).unwrap();
         let back = read_sessions(&path);
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].game, list[0].game);
         assert_eq!(back[0].minutes, 30.5);
+        assert_eq!(back[0].source, "steam");
         write_sessions(&path, &[]).unwrap();
         assert!(read_sessions(&path).is_empty());
+    }
+
+    /// Fake Steam folder with one game and a play time.
+    fn fake_steam(dir: &Path, minutes: u32) {
+        let cfg = dir.join("userdata/1/config");
+        fs::create_dir_all(&cfg).unwrap();
+        fs::create_dir_all(dir.join("steamapps")).unwrap();
+        let text = format!("\"UserLocalConfigStore\" {{ \"Software\" {{ \"Valve\" {{ \"Steam\" {{ \"apps\" {{ \"10\" {{ \"Playtime\" \"{minutes}\" \"LastPlayed\" \"1700000000\" }} }} }} }} }} }}");
+        fs::write(cfg.join("localconfig.vdf"), text).unwrap();
+    }
+
+    #[test]
+    fn steam_time_counts_once() {
+        let dir = std::env::temp_dir().join("ghostplay-test-steam");
+        let _ = fs::remove_dir_all(&dir);
+        let steam = dir.join("Steam");
+        fake_steam(&steam, 100);
+        let mut core = core_with(&["Game"], &["Game"]);
+        core.reg.get_mut("Game").unwrap().app_id = Some("10".into());
+        core.cfg.steam_games = vec!["10".into()];
+        core.cfg.steam_path = steam.to_string_lossy().to_string();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let sh = Shared { dir: dir.clone(), core: Mutex::new(core_with(&[], &[])), wake: Mutex::new(tx) };
+
+        // Import: the 100 Steam minutes count as "before GhostPlay".
+        assert!(steam_sync(&sh, &mut core, &[]));
+        assert_eq!(core.reg["Game"].steam_before, Some(100.0));
+
+        // Steam +30, GhostPlay tracked 20 of them: 10 minutes were missed.
+        fake_steam(&steam, 130);
+        let tracked = Session { game: "Game".into(), start: "2999-01-01T10:00:00".into(), end: "2999-01-01T10:20:00".into(), minutes: 20.0, source: String::new() };
+        steam_sync(&sh, &mut core, &[tracked.clone()]);
+        let saved = read_sessions(&dir.join("sessions.csv"));
+        assert_eq!(saved.len(), 1);
+        assert_eq!((saved[0].minutes, saved[0].source.as_str()), (10.0, "steam"));
+
+        // Steam +23, GhostPlay tracked 20: launch time and rounding, not missed play.
+        fake_steam(&steam, 153);
+        let tracked3 = Session { start: "2999-01-03T10:00:00".into(), end: "2999-01-03T10:20:00".into(), ..tracked.clone() };
+        steam_sync(&sh, &mut core, &[tracked3]);
+        assert_eq!(read_sessions(&dir.join("sessions.csv")).len(), 1);
+
+        // Steam +20, all tracked by GhostPlay: nothing new.
+        fake_steam(&steam, 173);
+        let tracked2 = Session { start: "2999-01-02T10:00:00".into(), end: "2999-01-02T10:20:00".into(), ..tracked };
+        steam_sync(&sh, &mut core, &[tracked2]);
+        assert_eq!(read_sessions(&dir.join("sessions.csv")).len(), 1);
     }
 }

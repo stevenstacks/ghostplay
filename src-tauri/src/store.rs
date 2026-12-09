@@ -76,6 +76,12 @@ pub struct Config {
     pub start_at_login: bool,
     /// Look for a new GhostPlay version at start and once a day.
     pub check_updates: bool,
+    /// Steam app IDs the user imported. Only these Steam games show.
+    pub steam_games: Vec<String>,
+    /// Steam app IDs the user chose not to import.
+    pub steam_skipped: Vec<String>,
+    /// Steam folder, when GhostPlay cannot find it.
+    pub steam_path: String,
     /// Keys this version does not know (kept when the file is saved).
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -95,6 +101,9 @@ impl Default for Config {
             poll_seconds: 60,
             start_at_login: true,
             check_updates: true,
+            steam_games: vec![],
+            steam_skipped: vec![],
+            steam_path: String::new(),
             other: Map::new(),
         }
     }
@@ -135,6 +144,18 @@ pub struct Entry {
     /// Wikidata ID when the details came from Wikipedia (games not on Steam).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wiki_id: Option<String>,
+    /// Steam's play time at the last check, in minutes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steam_minutes: Option<f64>,
+    /// Steam play time from before the import, in minutes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steam_before: Option<f64>,
+    /// Last time Steam saw the game played.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steam_last: Option<String>,
+    /// Time of the last Steam check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steam_synced: Option<String>,
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }
@@ -181,6 +202,8 @@ pub struct Session {
     pub start: String,
     pub end: String,
     pub minutes: f64,
+    /// "steam": time from Steam that GhostPlay did not see. Empty: tracked by GhostPlay.
+    pub source: String,
 }
 
 /// Split one CSV line. Handles quoted fields with "" inside.
@@ -211,6 +234,7 @@ pub fn read_sessions(path: &Path) -> Vec<Session> {
     let cols: Vec<String> = csv_fields(header).iter().map(|s| s.trim().to_lowercase()).collect();
     let idx = |name: &str| cols.iter().position(|c| c == name);
     let (Some(g), Some(s), Some(e), Some(m)) = (idx("game"), idx("start"), idx("end"), idx("minutes")) else { return vec![] };
+    let src = idx("source");
     lines
         .filter(|l| !l.trim().is_empty())
         .filter_map(|l| {
@@ -220,6 +244,7 @@ pub fn read_sessions(path: &Path) -> Vec<Session> {
                 start: f.get(s)?.clone(),
                 end: f.get(e)?.clone(),
                 minutes: f.get(m)?.trim().parse().ok()?,
+                source: src.and_then(|i| f.get(i)).cloned().unwrap_or_default(),
             })
         })
         .collect()
@@ -228,25 +253,32 @@ pub fn read_sessions(path: &Path) -> Vec<Session> {
 /// Write all sessions again (temp file, then replace).
 pub fn write_sessions(path: &Path, list: &[Session]) -> std::io::Result<()> {
     let tmp = path.with_extension("csv.tmp");
-    let _ = fs::remove_file(&tmp);
+    fs::write(&tmp, HEADER)?;
     for s in list {
         append_session(&tmp, s)?;
-    }
-    if list.is_empty() {
-        fs::write(&tmp, "\"Game\",\"Start\",\"End\",\"Minutes\"\r\n")?;
     }
     fs::rename(&tmp, path)
 }
 
+const HEADER: &[u8] = b"\"Game\",\"Start\",\"End\",\"Minutes\",\"Source\"\r\n";
+
 pub fn append_session(path: &Path, s: &Session) -> std::io::Result<()> {
+    // Old files have no Source column: write them again with it first.
+    if let Ok(text) = fs::read_to_string(path) {
+        if !text.lines().next().unwrap_or("").to_lowercase().contains("source") {
+            let mut all = read_sessions(path);
+            all.push(s.clone());
+            return write_sessions(path, &all);
+        }
+    }
     let q = |v: &str| format!("\"{}\"", v.replace('"', "\"\""));
     let minutes = if s.minutes.fract() == 0.0 { format!("{}", s.minutes as i64) } else { format!("{:.1}", s.minutes) };
     let new_file = !path.exists();
     let mut f = fs::OpenOptions::new().create(true).append(true).open(path)?;
     if new_file {
-        f.write_all(b"\"Game\",\"Start\",\"End\",\"Minutes\"\r\n")?;
+        f.write_all(HEADER)?;
     }
-    f.write_all(format!("{},{},{},{}\r\n", q(&s.game), q(&s.start), q(&s.end), q(&minutes)).as_bytes())
+    f.write_all(format!("{},{},{},{},{}\r\n", q(&s.game), q(&s.start), q(&s.end), q(&minutes), q(&s.source)).as_bytes())
 }
 
 // ---------------------------------------------------------------- log

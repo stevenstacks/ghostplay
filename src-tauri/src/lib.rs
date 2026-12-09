@@ -1,4 +1,5 @@
 mod steam;
+mod steamlib;
 mod store;
 mod tracker;
 mod wiki;
@@ -61,7 +62,21 @@ fn settings_json(app: &AppHandle, sh: &Shared) -> Value {
         })
         .collect();
     let auto = app.autolaunch().is_enabled().unwrap_or(false);
-    json!({ "folders": folders, "startAtLogin": auto, "checkUpdates": cfg.check_updates, "version": app.package_info().version.to_string() })
+    json!({ "folders": folders, "startAtLogin": auto, "checkUpdates": cfg.check_updates, "version": app.package_info().version.to_string(), "steam": steam_json(&cfg) })
+}
+
+/// Installed Steam games and which ones the user imported or skipped.
+fn steam_json(cfg: &Config) -> Value {
+    let Some(root) = tracker::steam_root(cfg) else { return json!({ "found": false }) };
+    let games: Vec<Value> = steamlib::installed(&root)
+        .into_iter()
+        .map(|g| {
+            json!({ "appId": g.app_id, "name": g.name, "gb": (g.bytes as f64 / 1e9 * 10.0).round() / 10.0,
+                    "imported": cfg.steam_games.contains(&g.app_id), "skipped": cfg.steam_skipped.contains(&g.app_id) })
+        })
+        .collect();
+    let new = games.iter().filter(|g| g["imported"] == false && g["skipped"] == false).count();
+    json!({ "found": true, "path": root.to_string_lossy(), "games": games, "new": new })
 }
 
 fn save_config(sh: &Shared, cfg: Config) -> Result<(), String> {
@@ -152,6 +167,25 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
         }
         "/api/update-check" => return check_update(&app).await,
         "/api/update-install" => return install_update(&app).await,
+        "/api/steam-import" => {
+            // ids: the games the user ticked. The other listed games count as skipped.
+            let ids: Vec<String> = body["ids"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
+            let shown: Vec<String> = body["shown"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
+            let mut cfg = sh.core.lock().unwrap().cfg.clone();
+            for id in &shown {
+                let pick = ids.contains(id);
+                cfg.steam_skipped.retain(|x| x != id);
+                if pick && !cfg.steam_games.contains(id) {
+                    cfg.steam_games.push(id.clone());
+                } else if !pick && !cfg.steam_games.contains(id) {
+                    cfg.steam_skipped.push(id.clone());
+                }
+            }
+            save_config(&sh, cfg)?;
+            log(&sh.dir, &format!("Steam import: {} games", ids.len()));
+            sh.wake();
+            return Ok(settings_json(&app, &sh));
+        }
         "/api/update-setting" => {
             let mut cfg = sh.core.lock().unwrap().cfg.clone();
             cfg.check_updates = body["enabled"].as_bool().unwrap_or(true);
@@ -172,16 +206,36 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
 
     // Game actions: only for games GhostPlay knows.
     let name = body["name"].as_str().unwrap_or("").to_string();
-    let (entry, folder, launch_exe, launch_args) = {
+    let (entry, folder, launch_exe, launch_args, steam_id) = {
         let core = sh.core.lock().unwrap();
         if !core.known.contains(&name) {
             return Err("Unknown game".into());
         }
         let e = core.reg.get(&name).cloned().unwrap_or_default();
         let folder = core.games.iter().find(|g| g.name == name).map(|g| g.folder.clone()).or(e.folder.clone());
-        (e, folder, core.cfg.launch_exe.get(&name).cloned(), core.cfg.launch_args.get(&name).cloned())
+        let steam_id = e.app_id.clone().filter(|id| core.cfg.steam_games.contains(id));
+        (e, folder, core.cfg.launch_exe.get(&name).cloned(), core.cfg.launch_args.get(&name).cloned(), steam_id)
     };
     match path.as_str() {
+        "/api/launch" if steam_id.is_some() => {
+            let id = steam_id.unwrap();
+            log(&sh.dir, &format!("Launch: {name} -> Steam app {id}"));
+            app.opener().open_url(format!("steam://rungameid/{id}"), None::<&str>).map_err(|e| format!("Could not open Steam: {e}"))?;
+            // Steam can run setup scripts first, so check a few times.
+            let sh2 = sh.inner().clone();
+            std::thread::spawn(move || {
+                for wait in [15, 25, 50] {
+                    std::thread::sleep(std::time::Duration::from_secs(wait));
+                    sh2.wake();
+                }
+            });
+            Ok(json!({ "ok": true }))
+        }
+        "/api/uninstall" if steam_id.is_some() => {
+            // Steam asks and uninstalls; the next scan sees the game is gone.
+            app.opener().open_url(format!("steam://uninstall/{}", steam_id.unwrap()), None::<&str>).map_err(|e| format!("Could not open Steam: {e}"))?;
+            Ok(sh.core.lock().unwrap().data.clone())
+        }
         "/api/launch" => {
             let exe = launch_exe.or(entry.exe).filter(|x| Path::new(x).exists()).ok_or("No exe found for this game.")?;
             // launchArgs from config.json, else the arguments for a known emulator (Cemu).
@@ -268,10 +322,18 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             Ok(core.data.clone())
         }
         "/api/remove" => {
-            // Only uninstalled games: an installed one comes back at the next scan.
+            // Folder games: only when uninstalled, or the next scan finds them again.
             let mut core = sh.core.lock().unwrap();
-            if core.games.iter().any(|g| g.name == name) || core.live.contains_key(&name) {
+            if core.live.contains_key(&name) || (steam_id.is_none() && core.games.iter().any(|g| g.name == name)) {
                 return Err("Only uninstalled games can be removed. Use Hide for installed games.".into());
+            }
+            if let Some(id) = &steam_id {
+                let mut cfg = core.cfg.clone();
+                cfg.steam_games.retain(|x| x != id);
+                cfg.steam_skipped.push(id.clone());
+                write_json(&sh.file("config.json"), &cfg).map_err(|e| e.to_string())?;
+                core.games.retain(|g| g.name != name);
+                core.cfg = cfg;
             }
             let path = sh.file("sessions.csv");
             let all = store::read_sessions(&path);
@@ -585,7 +647,7 @@ pub fn run() {
             let (tx, rx) = mpsc::channel();
             let sh = Arc::new(Shared {
                 dir: dir.clone(),
-                core: Mutex::new(Core { cfg, games: vec![], reg, live: BTreeMap::new(), data: json!({ "games": [], "sessions": [], "statuses": STATUSES }), known: Default::default() }),
+                core: Mutex::new(Core { cfg, games: vec![], reg, live: BTreeMap::new(), data: json!({ "games": [], "sessions": [], "statuses": STATUSES }), known: Default::default(), fetching: Default::default() }),
                 wake: Mutex::new(tx),
             });
             log(&dir, "GhostPlay started");
