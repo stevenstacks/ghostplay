@@ -225,6 +225,19 @@ pub fn read_sessions(path: &Path) -> Vec<Session> {
         .collect()
 }
 
+/// Write all sessions again (temp file, then replace).
+pub fn write_sessions(path: &Path, list: &[Session]) -> std::io::Result<()> {
+    let tmp = path.with_extension("csv.tmp");
+    let _ = fs::remove_file(&tmp);
+    for s in list {
+        append_session(&tmp, s)?;
+    }
+    if list.is_empty() {
+        fs::write(&tmp, "\"Game\",\"Start\",\"End\",\"Minutes\"\r\n")?;
+    }
+    fs::rename(&tmp, path)
+}
+
 pub fn append_session(path: &Path, s: &Session) -> std::io::Result<()> {
     let q = |v: &str| format!("\"{}\"", v.replace('"', "\"\""));
     let minutes = if s.minutes.fract() == 0.0 { format!("{}", s.minutes as i64) } else { format!("{:.1}", s.minutes) };
