@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.4.1",
+    "date": "2026-12-09",
+    "title": "Smoother update window",
+    "items": [
+      "The update window shows a scrollbar only when the list is clearly too long.",
+      "A soft shadow in your theme color shows when there is more to read."
+    ]
+  },
+  {
     "version": "0.4.0",
     "date": "2026-12-09",
     "title": "Steam import and library cleanup",
