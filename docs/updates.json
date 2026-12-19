@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.4.3",
+    "date": "2026-12-19",
+    "title": "Correct Steam play time",
+    "items": [
+      "Steam games no longer count a session twice when you start the game again soon after you stop."
+    ]
+  },
+  {
     "version": "0.4.2",
     "date": "2026-12-09",
     "title": "Library filters and organization",
