@@ -156,6 +156,12 @@ pub struct Entry {
     /// Time of the last Steam check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steam_synced: Option<String>,
+    /// GhostPlay minutes that Steam's total already holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steam_counted: Option<f64>,
+    /// GhostPlay sessions that Steam's total already holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steam_counted_n: Option<usize>,
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }
