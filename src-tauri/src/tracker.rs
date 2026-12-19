@@ -167,7 +167,8 @@ pub fn steam_installed(cfg: &Config) -> Vec<steamlib::SteamGame> {
 }
 
 /// Steam time that GhostPlay did not see (GhostPlay was not running).
-/// Steam keeps only a total per game, so: new Steam total - old total - time GhostPlay tracked.
+/// Steam keeps only a total per game, so: Steam's increase - GhostPlay time Steam has not counted yet.
+/// Steam can write a session's time late, so we keep running totals, not time windows.
 /// The first check keeps Steam's total as "before GhostPlay".
 fn steam_sync(sh: &Shared, core: &mut Core, sessions: &[Session]) -> bool {
     if core.cfg.steam_games.is_empty() {
@@ -187,36 +188,52 @@ fn steam_sync(sh: &Shared, core: &mut Core, sessions: &[Session]) -> bool {
         if core.live.contains_key(&name) {
             continue;
         }
-        let (total, last) = times.get(&id).copied().unwrap_or((0.0, 0));
+        // No value can be a half-written file. A zero would add the full total again later.
+        let Some(&(total, last)) = times.get(&id) else { continue };
+        let mine: Vec<&Session> = sessions.iter().filter(|s| s.game == name && s.source.is_empty()).collect();
+        let (sum, n): (f64, usize) = (mine.iter().map(|s| s.minutes).sum(), mine.len());
         let e = core.reg.get_mut(&name).unwrap();
+        // Older data: sessions before the last check were counted.
+        let (counted, counted_n) = match e.steam_counted {
+            Some(c) => (c, e.steam_counted_n.unwrap_or(n)),
+            None => {
+                let since = e.steam_synced.as_deref().and_then(parse_time);
+                let old: Vec<&&Session> = mine.iter().filter(|s| since.is_some_and(|t| parse_time(&s.end).is_some_and(|x| x <= t))).collect();
+                (old.iter().map(|s| s.minutes).sum(), old.len())
+            }
+        };
         let last_time = chrono::DateTime::from_timestamp(last, 0).filter(|_| last > 0).map(|t| fmt_time(t.with_timezone(&Local).naive_local()));
         if last_time.is_some() && e.steam_last != last_time {
             e.steam_last = last_time;
             changed = true;
         }
+        let mut now_counted = (sum, n);
         match e.steam_minutes {
             None => {
                 e.steam_before = (total > 0.0).then_some(total);
             }
             Some(known) if total > known => {
-                let since = e.steam_synced.as_deref().and_then(parse_time);
-                let mine: Vec<&Session> = sessions
-                    .iter()
-                    .filter(|s| s.game == name && s.source.is_empty() && since.map(|t| parse_time(&s.end).map(|x| x > t).unwrap_or(false)).unwrap_or(true))
-                    .collect();
-                let tracked: f64 = mine.iter().map(|s| s.minutes).sum();
-                let missed = total - known - tracked;
+                let open = (sum - counted).max(0.0);
+                let open_n = n.saturating_sub(counted_n) as f64;
+                let delta = total - known;
+                let missed = delta - open;
                 // Steam also counts launch scripts and rounds to minutes: allow for that per session.
-                if missed >= 2.0 + 1.5 * mine.len() as f64 {
+                if missed >= 2.0 + 1.5 * open_n {
                     let end = chrono::DateTime::from_timestamp(last, 0).map(|t| t.with_timezone(&Local).naive_local()).filter(|t| *t <= now).unwrap_or(now);
                     sh.add_session_from(&name, end - chrono::Duration::seconds((missed * 60.0) as i64), end, "steam");
-                    log(&sh.dir, &format!("Steam time added: {name}  {missed} min"));
+                    log(&sh.dir, &format!("Steam time added: {name}  {missed:.0} min"));
+                } else if open - delta > open_n {
+                    // Steam has not counted all sessions yet. The rest comes in a later check.
+                    now_counted = (counted + delta, counted_n);
                 }
             }
-            // Same total: keep the old check time, so a session Steam has not counted yet still counts later.
-            Some(known) if total == known => continue,
+            Some(known) if total == known && e.steam_counted.is_some() => continue,
+            Some(known) if total == known => now_counted = (counted, counted_n),
+            // Lower total: Steam was reset. Start again from here.
             Some(_) => {}
         }
+        e.steam_counted = Some(now_counted.0);
+        e.steam_counted_n = Some(now_counted.1);
         e.steam_minutes = Some(total);
         e.steam_synced = Some(fmt_time(now));
         changed = true;
@@ -786,22 +803,39 @@ mod tests {
 
         // Steam +30, GhostPlay tracked 20 of them: 10 minutes were missed.
         fake_steam(&steam, 130);
-        let tracked = Session { game: "Game".into(), start: "2999-01-01T10:00:00".into(), end: "2999-01-01T10:20:00".into(), minutes: 20.0, source: String::new() };
-        steam_sync(&sh, &mut core, &[tracked.clone()]);
+        let s = |day: u32| Session { game: "Game".into(), start: format!("2999-01-{day:02}T10:00:00"), end: format!("2999-01-{day:02}T10:20:00"), minutes: 20.0, source: String::new() };
+        let mut all = vec![s(1)];
+        steam_sync(&sh, &mut core, &all);
         let saved = read_sessions(&dir.join("sessions.csv"));
         assert_eq!(saved.len(), 1);
         assert_eq!((saved[0].minutes, saved[0].source.as_str()), (10.0, "steam"));
 
         // Steam +23, GhostPlay tracked 20: launch time and rounding, not missed play.
         fake_steam(&steam, 153);
-        let tracked3 = Session { start: "2999-01-03T10:00:00".into(), end: "2999-01-03T10:20:00".into(), ..tracked.clone() };
-        steam_sync(&sh, &mut core, &[tracked3]);
+        all.push(s(2));
+        steam_sync(&sh, &mut core, &all);
         assert_eq!(read_sessions(&dir.join("sessions.csv")).len(), 1);
 
         // Steam +20, all tracked by GhostPlay: nothing new.
         fake_steam(&steam, 173);
-        let tracked2 = Session { start: "2999-01-02T10:00:00".into(), end: "2999-01-02T10:20:00".into(), ..tracked };
-        steam_sync(&sh, &mut core, &[tracked2]);
+        all.push(s(3));
+        steam_sync(&sh, &mut core, &all);
+        assert_eq!(read_sessions(&dir.join("sessions.csv")).len(), 1);
+
+        // Two sessions, but Steam writes the second one only at the next check.
+        all.push(s(4));
+        all.push(s(5));
+        fake_steam(&steam, 193);
+        steam_sync(&sh, &mut core, &all);
+        fake_steam(&steam, 213);
+        steam_sync(&sh, &mut core, &all);
+        assert_eq!(read_sessions(&dir.join("sessions.csv")).len(), 1);
+
+        // No Steam value (file half-written): no change, and no double count after.
+        fs::write(steam.join("userdata/1/config/localconfig.vdf"), "").unwrap();
+        steam_sync(&sh, &mut core, &all);
+        fake_steam(&steam, 213);
+        steam_sync(&sh, &mut core, &all);
         assert_eq!(read_sessions(&dir.join("sessions.csv")).len(), 1);
     }
 }
