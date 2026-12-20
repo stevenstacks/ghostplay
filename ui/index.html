@@ -455,8 +455,13 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .jbar { display: flex; gap: 10px; margin-bottom: 12px; }
   .jbar .sbox { flex: 1; }
   .jbar .in { padding-top: 10px; padding-bottom: 10px; }
-  .jrow .h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-  .jrow .h .pill { height: 22px; }
+  .jrow { gap: 16px; padding: 12px; }
+  .jrow .thumb { width: 52px; height: 78px; border-radius: 6px; }
+  .jrow .thumb .i { width: 22px; height: 22px; }
+  .jrow .h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+  /* Flex centering, so the text sits in the middle. */
+  .jrow .h .tag { display: inline-flex; align-items: center; height: 24px; line-height: 1; padding: 0 10px; }
+  .jrow .h .pf { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 6px; white-space: nowrap; }
   .jrow .n .i { margin-left: 6px; color: var(--muted); }
   .jrow .n .dot { display: inline-block; margin-left: 8px; vertical-align: 1px; }
   .jr { flex: none; width: 64px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
@@ -1301,7 +1306,7 @@ function journalPage() {
 function jRow(e) {
   const g = e.game ? findGame(e.game) : null;
   const tags = (e.tags || []).map(k => `<span class="tag">${esc(tagLabel(k))}</span>`).join("");
-  const pf = (e.platforms || []).map(p => `<span class="pill">${esc(p)}</span>`).join("");
+  const pf = e.platforms?.length ? `<span class="pf">${e.platforms.map(esc).join(" · ")}</span>` : "";
   return `<div class="item jrow" data-j="${esc(e.id)}">
     ${g?.cover ? art(g, "thumb") : `<div class="thumb ph">${icon("ghost")}</div>`}
     <div class="t"><div class="n">${esc(e.name)}${e.status ? ` <span title="${esc(e.status)}">${statusIcon(e.status)}</span>` : ""}${e.needsReview ? `<span class="dot" title="Needs a review"></span>` : ""}</div>
