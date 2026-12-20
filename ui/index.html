@@ -1397,7 +1397,10 @@ function jRow(e) {
 // Played library games with no entry: a quiet hint, never added on their own.
 function renderMissing() {
   const linked = new Set(J.entries.map(e => e.game).filter(Boolean));
-  const miss = L.games.filter(g => !g.hidden && g.minutes > 0 && !linked.has(g.name)).sort((a, b) => b.minutes - a.minutes);
+  // Skip check-in-only games and games not started yet.
+  const skip = ["Backlog", "Plan to play"];
+  const miss = L.games.filter(g => !g.hidden && g.minutes >= L.checkinMinutes && !skip.includes(statusOf(g)) && !linked.has(g.name))
+    .sort((a, b) => b.minutes - a.minutes);
   $("jMiss").innerHTML = !miss.length ? "" : `<div class="jmiss">
     <button class="jmiss-head" data-jact="miss">${icon(ui.jmiss ? "chevron-down" : "chevron-right", "sm")}${miss.length} game${miss.length === 1 ? "" : "s"} you played ${miss.length === 1 ? "is" : "are"} not in your journal</button>
     ${ui.jmiss ? miss.map(g => `<div class="item jmrow">${art(g, "thumb")}<div class="t"><div class="n">${esc(g.name)}</div><div class="h">${hours(g.minutes)} h · ${esc(statusOf(g))}</div></div>
