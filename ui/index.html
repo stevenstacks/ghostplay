@@ -316,9 +316,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hbar .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
   .hbar:hover .fill { filter: brightness(1.15); }
   .hbar.link { cursor: pointer; }
-  .playhint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; color: var(--muted); }
-  .playhint span { margin-right: 4px; }
-  .playhint .ghost.sm { height: 30px; padding: 0 12px; gap: 6px; }
+  .sethint { color: var(--accent); }
   .mp-more { margin-top: 10px; width: 100%; justify-content: center; }
   .mp .cap { margin-bottom: 12px; color: var(--muted); font-size: 12px; font-weight: 400; }
   .mplist { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 12px; margin-bottom: 18px; }
@@ -874,6 +872,8 @@ function detail(g) {
   const statusSel = `<select class="ghost" data-act="status" title="Status">${L.statuses.map(s =>
       `<option ${s === statusOf(g) ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>`;
   const last = g.playing ? "Now" : g.lastPlayed ? ago(g.lastPlayed) : "Never";
+  // Played but still not started: offer a one-click fix, never automatic.
+  const hint = ["Backlog", "Plan to play"].includes(statusOf(g)) && g.minutes >= L.checkinMinutes && !(ui.noPlayHint || []).includes(g.name) && !g.playing;
   const mcColor = s => s >= 75 ? "#66cc33" : s >= 50 ? "#ffcc33" : "#ff6874";
   const info = [
     ["Developer", (m.developers || []).join(", ")],
@@ -903,23 +903,21 @@ function detail(g) {
               ${artMenuOpen ? `<div class="artmenu">
                 <button data-act="art-cover">Change poster</button>
                 <button data-act="art-hero">Change banner</button>
+                ${hint ? `<button data-act="hint-x">Hide "Set to Playing"</button>` : ""}
                 ${g.customCover ? `<button data-act="art-cover-reset">Reset poster</button>` : ""}
                 ${g.customHero ? `<button data-act="art-hero-reset">Reset banner</button>` : ""}
                 <hr>
                 <button data-act="hide">${g.hidden ? "Show in library" : "Hide from library"}</button>
                 ${g.playing ? "" : `<hr>${g.installed ? `<button data-act="uninstall" class="danger">Uninstall</button>` : ""}
                   ${!g.installed || g.steam ? `<button data-act="remove" class="danger">Remove from library</button>` : ""}`}
-              </div>` : ""}</span></div>
+              </div>` : ""}</span>
+            ${hint ? `<button class="ghost sethint" data-act="set-playing" title="${esc(`You played this game, but it is still in ${statusOf(g)}.`)}">${icon("play", "sm")}Set to Playing</button>` : ""}</div>
           <div class="stats">
             <div class="stat"><div class="v acc">${hours(g.minutes)} h</div><div class="k">Time played</div></div>
             <div class="stat"><div class="v">${last}</div><div class="k">Last played</div></div>
             <div class="stat"><div class="v">${g.sessions}</div><div class="k">Sessions</div></div>
             ${g.firstPlayed ? `<div class="stat"><div class="v">${new Date(g.firstPlayed).toLocaleDateString(undefined, { dateStyle: "medium" })}</div><div class="k">First played</div></div>` : ""}
           </div>
-          ${["Backlog", "Plan to play"].includes(statusOf(g)) && g.minutes >= L.checkinMinutes && !(ui.noPlayHint || []).includes(g.name) && !g.playing
-            ? `<div class="playhint"><span>You played this game, but it is still in ${esc(statusOf(g))}.</span>
-               <button class="ghost sm" data-act="set-playing">${icon("play", "sm")}Set to Playing</button>
-               <button class="ghost sm" data-act="hint-x">Dismiss</button></div>` : ""}
         </div>
       </div>
       <div class="cols">
