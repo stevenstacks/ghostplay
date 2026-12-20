@@ -471,6 +471,11 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .edposter .thumb .i { width: 18px; height: 18px; }
   .edposter .ghost:disabled { opacity: .5; cursor: default; }
   .jrow { gap: 16px; padding: 12px; }
+  .steamline { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--desc); }
+  .steamline span:not(.src) { flex: 1; }
+  .steamline .ghost.sm { height: 30px; padding: 0 12px; }
+  #edSteam:empty { display: none; }
+  .fnote { margin-top: -8px; font-size: 12px; color: var(--muted); }
   .jmiss { margin-bottom: 12px; border: 1px dashed var(--line); border-radius: 10px; padding: 6px; }
   .jmiss-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 6px; color: var(--muted); font-size: 13px; cursor: pointer; text-align: left; }
   .jmiss-head:hover { color: var(--text); }
@@ -1545,7 +1550,7 @@ document.addEventListener("mousedown", e => {
 // ---------- entry editor ----------
 let edFrom = false;   // "Came from" box is open
 let ed = null;   // the open entry: a copy of the saved one, plus news (new tags)
-const DERIVED = ["minutes", "firstPlayed", "lastPlayed", "news", "origReview", "origStatus"];
+const DERIVED = ["minutes", "firstPlayed", "lastPlayed", "news", "origReview", "origStatus", "steam", "steamName", "steamLink"];
 function entryBody(e, over = {}) {
   const b = { ...e, ...over };
   b.newTags = b.tags.filter(k => b.news?.[k]).map(k => b.news[k]);
@@ -1561,7 +1566,7 @@ function openEditor(id, preset) {
   ed = src ? structuredClone(src) : blankEntry(preset);
   ed.tags ??= []; ed.platforms ??= []; ed.news = {}; ed.origReview = ed.review || ""; ed.origStatus = ed.status;
   edFrom = !!ed.cameFrom;
-  drawEditor();
+  drawEditor(); findSteam();
   const box = $("jBox"); box.hidden = false;
   (src ? box.querySelector(".modal") : $("edName")).focus();
 }
@@ -1586,6 +1591,7 @@ function drawEditor() {
         <div class="fld"><label for="edName">Name</label><input class="in" id="edName" data-f="name" value="${esc(e.name)}" autocomplete="off" spellcheck="false"></div>
         <div class="fld"><label for="edGame">Link to library game</label><select class="in" id="edGame" data-f="game">${opt("", "Not linked", !linked)}${games.map(g => opt(g.name, g.name, g.name === e.game)).join("")}</select></div>
       </div>
+      <div id="edSteam"></div>
       <div class="fgrid two">
         <div class="fld"><label for="edStatus">Status</label><select class="in" id="edStatus" data-f="status">${opt("", "No status", !e.status)}${L.statuses.map(s => opt(s, s, s === e.status)).join("")}</select></div>
         <div class="fld"><span class="lbl">Revisit</span><label class="check" style="margin:0; min-height: 38px; display: flex; align-items: center"><input type="checkbox" data-f="revisit" ${e.revisit ? "checked" : ""}> I want to play it again</label></div>
@@ -1597,15 +1603,16 @@ function drawEditor() {
       <div class="fgrid">
         ${linked ? "" : `<div class="fld"><label for="edStart">Start</label><input class="in" type="date" id="edStart" data-f="start" value="${esc(e.start || "")}"></div>
         <div class="fld"><label for="edEnd">End</label><input class="in" type="date" id="edEnd" data-f="end" value="${esc(e.end || "")}"></div>`}
-        <div class="fld"><label for="edHours">${linked ? "Hours before GhostPlay" : "Hours"}</label><input class="in" type="number" min="0" step="0.5" id="edHours" data-f="hoursBefore" value="${e.hoursBefore ?? ""}"></div>
+        <div class="fld"><label for="edHours">${e.steamLink ? "Hours played elsewhere" : linked ? "Hours before GhostPlay" : "Hours"}</label><input class="in" type="number" min="0" step="0.5" id="edHours" data-f="hoursBefore" value="${e.hoursBefore ?? ""}"></div>
       </div>
+      ${e.steamLink ? `<div class="fnote">Steam adds its ${hours(e.steam.minutes)} h. Keep only hours from other platforms here, or leave it empty.</div>` : ""}
       <div class="fld"><div style="display: flex; align-items: center; gap: 6px"><label class="check" style="margin:0"><input type="checkbox" data-f="fromOn" ${edFrom ? "checked" : ""}> Another game got me into this one</label>
         <span class="src-row" data-tip="${esc("<b>Came from</b>Pick the game that made you start this one. Journal → Chains shows the path.")}"><span class="src">${icon("info", "sm")}</span></span></div>
         ${edFrom ? `<select class="in" id="edFrom" data-f="cameFrom" aria-label="Came from">${opt("", "Pick a game…", !e.cameFrom)}${others.map(x => opt(x.id, x.name, x.id === e.cameFrom)).join("")}</select>` : ""}</div>
     </div></div>
     <div class="btns">${e.id ? `<button class="ghost sp" data-jx="delete">${icon("trash-2", "sm")}Delete</button>` : ""}
       <button class="ghost" data-jx="cancel">Cancel</button><button class="play small" data-jx="save">Save</button></div></div>`;
-  makeHearts($("edHearts"), e); makeCombo($("edTags"), e);
+  makeHearts($("edHearts"), e); makeCombo($("edTags"), e); steamLine();
   const body = box.querySelector(".ed-body");
   body.scrollTop = keep;
   const shade = () => {
@@ -1622,6 +1629,7 @@ $("jBox").addEventListener("input", e => {
   else if (f === "start" || f === "end") ed[f] = e.target.value || null;
   else ed[f] = e.target.value;
 });
+$("jBox").addEventListener("focusout", e => { if (e.target.id === "edName") findSteam(); });
 $("jBox").addEventListener("change", e => {
   const f = e.target.dataset.f; if (!f || !ed || e.target.tagName !== "SELECT") return;
   const v = e.target.value;
@@ -1649,6 +1657,8 @@ $("jBox").addEventListener("click", async e => {
   }
   if (b?.dataset.jx === "art" || b?.dataset.jx === "artreset") return changePoster(b.dataset.jx === "artreset");
   if (b?.dataset.jx === "save") saveEditor(b);
+  if (b?.dataset.jx === "steamlink") { ed.steamLink = true; drawEditor(); $("edHours").focus(); $("edHours").select(); }
+  if (b?.dataset.jx === "steamundo") { ed.steamLink = false; drawEditor(); }
 });
 $("jBox").addEventListener("click", e => { if (e.target.closest("[data-jx=cancel]")) closeEditor(); });
 $("jBox").addEventListener("keydown", e => {
@@ -1671,9 +1681,33 @@ function showPoster() {
   ed.cover = cur.cover; ed.coverTried = cur.coverTried;
   box.innerHTML = posterHtml({ ...ed, cover: cur.cover, coverTried: cur.coverTried });
 }
+// Unlinked game found in Steam play time: offer a link, never automatic.
+function steamLine() {
+  const el = $("edSteam"), s = ed?.steam; if (!el) return;
+  el.innerHTML = !s || (ed.game && !ed.steamLink) ? ""
+    : ed.steamLink ? `<div class="steamline">${steamMark()}<span>Links to your Steam game when you save · ${hours(s.minutes)} h from Steam</span>
+        <button type="button" class="ghost sm" data-jx="steamundo">Undo</button></div>`
+    : `<div class="steamline">${steamMark()}<span>Found in your Steam library · ${hours(s.minutes)} h</span>
+        <button type="button" class="ghost sm" data-jx="steamlink">Link</button></div>`;
+}
+let steamAsk = 0;
+async function findSteam() {
+  if (!ed || ed.game || ed.steamLink) return;
+  const name = ed.name.trim(), n = ++steamAsk;
+  if (!name || ed.steamName === name) return;
+  ed.steamName = name; ed.steam = null; steamLine();
+  try {
+    const r = await api("/api/journal/steam-find", { name });
+    if (n === steamAsk && ed && !ed.game) { ed.steam = r; steamLine(); }
+  } catch {}
+}
 async function saveEditor(btn) {
   const e = ed;
   if (!e.name.trim()) { toast("Add a name first."); $("edName").focus(); return; }
+  if (e.steamLink && !e.game) {
+    try { e.game = (await api("/api/steam-add", { appId: e.steam.appId, name: e.name.trim() })).game; await refresh(); }
+    catch (err) { toast("Could not link: " + err.message); return; }
+  }
   const over = { name: e.name.trim(), needsReview: false };
   if (e.review.trim() && e.review !== e.origReview) over.noteMinutes = e.id ? e.minutes : e.game ? findGame(e.game)?.minutes ?? 0 : (e.hoursBefore || 0) * 60;
   btn.disabled = true;

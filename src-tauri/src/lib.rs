@@ -204,6 +204,33 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             let e = j.entries.iter().find(|e| e.id == id).ok_or("Entry not found")?;
             return Ok(journal::entry_json(e, &user, &sessions, &library_minutes(&sh)));
         }
+        "/api/journal/steam-find" | "journal/steam-find" => {
+            // Only games with Steam play time: that proves the user played them there.
+            let name = body["name"].as_str().unwrap_or("").trim().to_string();
+            let cfg = sh.core.lock().unwrap().cfg.clone();
+            let Some(root) = tracker::steam_root(&cfg).filter(|_| !name.is_empty()) else { return Ok(json!(null)) };
+            let times = steamlib::playtimes(&root);
+            let found = tauri::async_runtime::spawn_blocking(move || steam::find_app_id(&name, None, &cfg)).await.map_err(|e| e.to_string())?;
+            let Some((id, minutes)) = found.and_then(|id| times.get(&id).map(|t| (id, t.0))).filter(|(_, m)| *m > 0.0) else { return Ok(json!(null)) };
+            let game = sh.core.lock().unwrap().reg.iter().find(|(_, e)| e.app_id.as_deref() == Some(&id)).map(|(n, _)| n.clone());
+            return Ok(json!({ "appId": id, "minutes": minutes, "game": game }));
+        }
+        "/api/steam-add" | "steam-add" => {
+            let now = store::fmt_time(chrono::Local::now().naive_local());
+            let (id, name) = (body["appId"].as_str().unwrap_or(""), body["name"].as_str().unwrap_or(""));
+            let (game, cfg) = {
+                let mut core = sh.core.lock().unwrap();
+                let mut cfg = core.cfg.clone();
+                let game = journal::add_steam_game(&mut core.reg, &mut cfg, id, name, &now)?;
+                write_json(&sh.file("games.json"), &core.reg).map_err(|e| e.to_string())?;
+                core.known.insert(game.clone());
+                (game, cfg)
+            };
+            save_config(&sh, cfg)?;
+            log(&sh.dir, &format!("Steam game added from journal: {game}"));
+            sh.wake();
+            return Ok(json!({ "game": game }));
+        }
         "/api/journal/delete" | "journal/delete" => {
             let path = sh.file("journal.json");
             let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());

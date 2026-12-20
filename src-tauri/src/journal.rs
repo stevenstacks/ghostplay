@@ -357,6 +357,30 @@ pub fn journal_json(j: &Journal, user: &UserData, sessions: &[Session], lib: &Ha
     json!({ "entries": j.entries.iter().map(|e| entry_json(e, user, sessions, lib)).collect::<Vec<_>>(), "tags": j.tags })
 }
 
+/// Add a played Steam game to the library, or find it there.
+/// Returns the library name. Hours then come from Steam.
+pub fn add_steam_game(reg: &mut crate::store::Registry, cfg: &mut Config, id: &str, name: &str, now: &str) -> Result<String, String> {
+    let name = name.trim();
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) || name.is_empty() {
+        return Err("Bad Steam game".into());
+    }
+    let have = reg.iter().find(|(_, e)| e.app_id.as_deref() == Some(id)).map(|(n, _)| n.clone());
+    let game = match have {
+        Some(n) => n,
+        None if reg.contains_key(name) => return Err("A library game has this name".into()),
+        None => {
+            let e = crate::store::Entry { app_id: Some(id.into()), first_seen: Some(now.into()), ..Default::default() };
+            reg.insert(name.to_string(), e);
+            name.to_string()
+        }
+    };
+    if !cfg.steam_games.iter().any(|x| x == id) {
+        cfg.steam_games.push(id.into());
+    }
+    cfg.steam_skipped.retain(|x| x != id);
+    Ok(game)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,5 +589,22 @@ mod tests {
         remove_own_files(&dir, "");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn steam_link_adds_or_reuses() {
+        let mut reg = crate::store::Registry::new();
+        let mut cfg = Config::default();
+        cfg.steam_skipped = vec!["12200".into()];
+        let n = add_steam_game(&mut reg, &mut cfg, "12200", " Bully ", "t").unwrap();
+        assert_eq!(n, "Bully");
+        assert_eq!(reg["Bully"].app_id.as_deref(), Some("12200"));
+        assert_eq!((cfg.steam_games.len(), cfg.steam_skipped.len()), (1, 0));
+        // Second time: same game, no copy.
+        assert_eq!(add_steam_game(&mut reg, &mut cfg, "12200", "Other name", "t").unwrap(), "Bully");
+        assert_eq!((reg.len(), cfg.steam_games.len()), (1, 1));
+        // A name clash with another game, and bad ids, fail.
+        assert!(add_steam_game(&mut reg, &mut cfg, "99", "Bully", "t").is_err());
+        assert!(add_steam_game(&mut reg, &mut cfg, "../x", "X", "t").is_err());
     }
 }
