@@ -1,3 +1,4 @@
+mod journal;
 mod steam;
 mod steamlib;
 mod store;
@@ -160,6 +161,45 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             // A fixed address only: the What's new page on the GhostPlay website.
             app.opener().open_url("https://ghostplay.eaiku.com/updates.html", None::<&str>).map_err(|e| e.to_string())?;
             return Ok(json!({ "ok": true }));
+        }
+        "/api/journal" | "journal" => {
+            let j = journal::load(&sh.file("journal.json"));
+            let sessions = store::read_sessions(&sh.file("sessions.csv"));
+            return Ok(journal::journal_json(&j, &sh.user_data(), &sessions));
+        }
+        "/api/journal/save" | "journal/save" => {
+            let game = body["game"].as_str().filter(|g| !g.is_empty());
+            if let Some(g) = game {
+                if !sh.core.lock().unwrap().known.contains(g) {
+                    return Err("Game not in the library".into());
+                }
+            }
+            let path = sh.file("journal.json");
+            let mut j = journal::load(&path);
+            let mut user = sh.user_data();
+            let now = store::fmt_time(chrono::Local::now().naive_local());
+            let id = journal::save_entry(&mut j, &mut user, &body, &now)?;
+            journal::save(&path, &j)?;
+            sh.save_user_data(&user);
+            sh.rebuild(&mut sh.core.lock().unwrap());
+            let sessions = store::read_sessions(&sh.file("sessions.csv"));
+            let e = j.entries.iter().find(|e| e.id == id).ok_or("Entry not found")?;
+            return Ok(journal::entry_json(e, &user, &sessions));
+        }
+        "/api/journal/delete" | "journal/delete" => {
+            let path = sh.file("journal.json");
+            let mut j = journal::load(&path);
+            journal::delete_entry(&mut j, body["id"].as_str().unwrap_or(""))?;
+            journal::save(&path, &j)?;
+            return Ok(json!({ "ok": true }));
+        }
+        "/api/tags/save" | "tags/save" => {
+            let path = sh.file("journal.json");
+            let mut j = journal::load(&path);
+            journal::tag_op(&mut j, &body)?;
+            journal::save(&path, &j)?;
+            let sessions = store::read_sessions(&sh.file("sessions.csv"));
+            return Ok(journal::journal_json(&j, &sh.user_data(), &sessions));
         }
         "/api/scan" => {
             sh.wake();

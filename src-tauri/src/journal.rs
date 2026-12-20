@@ -1,0 +1,401 @@
+//! Game journal: entries with rating, review, tags and status, kept in journal.json.
+//! Linked entries keep their status in userdata.json, so it lives in one file only.
+
+use crate::store::*;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::collections::HashSet;
+use std::hash::{BuildHasher, Hasher};
+use std::path::Path;
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Tag {
+    pub key: String,
+    pub label: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct JEntry {
+    pub id: String,
+    pub name: String,
+    pub game: Option<String>,
+    /// Only for unlinked entries. Linked entries use userdata.json.
+    pub status: Option<String>,
+    pub rating: Option<f64>,
+    pub review: String,
+    pub tags: Vec<String>,
+    pub platforms: Vec<String>,
+    pub revisit: bool,
+    pub start: Option<String>,
+    pub end: Option<String>,
+    pub hours_before: Option<f64>,
+    pub came_from: Option<String>,
+    pub note_minutes: Option<f64>,
+    pub needs_review: bool,
+    pub created: String,
+    pub updated: String,
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Journal {
+    pub entries: Vec<JEntry>,
+    pub tags: Vec<Tag>,
+}
+
+pub fn load(path: &Path) -> Journal {
+    read_json(path).unwrap_or_default()
+}
+
+pub fn save(path: &Path, j: &Journal) -> Result<(), String> {
+    write_json(path, j).map_err(|e| format!("Could not save the journal: {e}"))
+}
+
+/// Library games that have a journal entry.
+pub fn linked_games(path: &Path) -> HashSet<String> {
+    load(path).entries.into_iter().filter_map(|e| e.game).collect()
+}
+
+/// Label lowercased, only letters and digits: "Co-op" and "co op" give "coop".
+pub fn tag_key(label: &str) -> String {
+    label.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+}
+
+fn new_id() -> String {
+    let t = chrono::Local::now().timestamp_nanos_opt().unwrap_or(0) as u64;
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u64(t);
+    format!("j_{:012x}", h.finish() & 0xffff_ffff_ffff)
+}
+
+/// The one place that reads status: own field when unlinked, userdata.json when linked.
+pub fn entry_status(e: &JEntry, user: &UserData) -> Option<String> {
+    match &e.game {
+        Some(g) => user.get(g).and_then(|u| u.status.clone()),
+        None => e.status.clone(),
+    }
+}
+
+/// The one place that writes status. A linked entry never keeps its own copy.
+pub fn set_entry_status(e: &mut JEntry, user: &mut UserData, status: Option<String>) {
+    match e.game.clone() {
+        Some(g) => {
+            e.status = None;
+            user.entry(g).or_default().status = status;
+        }
+        None => e.status = status,
+    }
+}
+
+/// Add a tag by label. An existing key is reused. Returns the key.
+fn add_tag(tags: &mut Vec<Tag>, label: &str) -> Option<String> {
+    let label = label.trim();
+    let key = tag_key(label);
+    if key.is_empty() {
+        return None;
+    }
+    if !tags.iter().any(|t| t.key == key) {
+        tags.push(Tag { key: key.clone(), label: label.to_string() });
+    }
+    Some(key)
+}
+
+fn valid_status(s: &str) -> bool {
+    STATUSES.contains(&s)
+}
+
+/// Save an entry from the window. Returns the id. Changes userdata for a linked status.
+pub fn save_entry(j: &mut Journal, user: &mut UserData, body: &Value, now: &str) -> Result<String, String> {
+    let obj = body.as_object().ok_or("Bad entry")?;
+    let body_id = obj.get("id").and_then(|v| v.as_str()).unwrap_or("");
+    // No "game" key means: keep the link the entry has now.
+    let game = match obj.get("game") {
+        Some(Value::String(g)) if !g.is_empty() => Some(g.clone()),
+        Some(_) => None,
+        None => j.entries.iter().find(|e| e.id == body_id).and_then(|e| e.game.clone()),
+    };
+    // One entry per game: an entry for this game wins over the id in the body.
+    let by_game = game.as_ref().and_then(|g| j.entries.iter().position(|e| e.game.as_ref() == Some(g)));
+    let pos = by_game.or_else(|| j.entries.iter().position(|e| e.id == body_id && !body_id.is_empty()));
+    let mut cur = pos.map(|i| j.entries[i].clone());
+    // Only keys in the body change. Derived keys and ids are never taken from the window.
+    let mut merged = match &cur {
+        Some(c) => serde_json::to_value(c).map_err(|e| e.to_string())?,
+        None => json!({}),
+    };
+    let m = merged.as_object_mut().unwrap();
+    for (k, v) in obj {
+        if !["id", "created", "updated", "minutes", "firstPlayed", "lastPlayed", "newTags", "status"].contains(&k.as_str()) {
+            m.insert(k.clone(), v.clone());
+        }
+    }
+    let mut e: JEntry = serde_json::from_value(merged).map_err(|_| "Bad entry".to_string())?;
+    e.game = game;
+    e.name = e.name.trim().to_string();
+    if e.name.is_empty() {
+        e.name = e.game.clone().unwrap_or_default();
+    }
+    if e.name.is_empty() {
+        return Err("The entry needs a name".into());
+    }
+    if let Some(r) = e.rating {
+        if !(0.5..=10.0).contains(&r) || (r * 2.0).fract() != 0.0 {
+            return Err("Rating must be 0.5 to 10, in steps of 0.5".into());
+        }
+    }
+    if e.hours_before.map(|h| h < 0.0).unwrap_or(false) {
+        return Err("Hours cannot be negative".into());
+    }
+    // Status: validate first, so a bad value changes nothing.
+    let status_change = match obj.get("status") {
+        Some(Value::String(s)) if !s.is_empty() => {
+            if !valid_status(s) {
+                return Err("Bad status".into());
+            }
+            Some(Some(s.clone()))
+        }
+        Some(_) => Some(None),
+        None => None,
+    };
+    // Tags: keep known keys, add new labels.
+    let mut keys: Vec<String> = vec![];
+    for k in std::mem::take(&mut e.tags) {
+        if j.tags.iter().any(|t| t.key == k) && !keys.contains(&k) {
+            keys.push(k);
+        }
+    }
+    for l in obj.get("newTags").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()) {
+        if let Some(k) = add_tag(&mut j.tags, l) {
+            if !keys.contains(&k) {
+                keys.push(k);
+            }
+        }
+    }
+    e.tags = keys;
+    match &mut cur {
+        Some(c) => {
+            e.id = c.id.clone();
+            e.created = c.created.clone();
+            // A linked entry keeps no status of its own; an unlinked one keeps it.
+            if e.game.is_none() {
+                e.status = c.status.clone();
+            } else {
+                e.status = None;
+            }
+        }
+        None => {
+            e.id = new_id();
+            e.created = now.to_string();
+            e.status = None;
+        }
+    }
+    e.updated = now.to_string();
+    if let Some(s) = status_change {
+        set_entry_status(&mut e, user, s);
+    }
+    let id = e.id.clone();
+    match pos {
+        Some(i) => j.entries[i] = e,
+        None => j.entries.push(e),
+    }
+    Ok(id)
+}
+
+pub fn delete_entry(j: &mut Journal, id: &str) -> Result<(), String> {
+    let n = j.entries.len();
+    j.entries.retain(|e| e.id != id);
+    if j.entries.len() == n {
+        return Err("Entry not found".into());
+    }
+    Ok(())
+}
+
+/// Rename, merge or delete a tag. Merge and delete also change all entries.
+pub fn tag_op(j: &mut Journal, body: &Value) -> Result<(), String> {
+    let s = |k: &str| body.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    match s("op").as_str() {
+        "rename" => {
+            let (key, label) = (s("key"), s("label").trim().to_string());
+            if tag_key(&label).is_empty() {
+                return Err("The tag needs a name".into());
+            }
+            // The key stays, so entries keep their link.
+            let t = j.tags.iter_mut().find(|t| t.key == key).ok_or("Tag not found")?;
+            t.label = label;
+        }
+        "merge" => {
+            let (from, into) = (s("from"), s("into"));
+            if from == into || !j.tags.iter().any(|t| t.key == from) || !j.tags.iter().any(|t| t.key == into) {
+                return Err("Tag not found".into());
+            }
+            for e in &mut j.entries {
+                if e.tags.contains(&from) {
+                    e.tags.retain(|k| k != &from);
+                    if !e.tags.contains(&into) {
+                        e.tags.push(into.clone());
+                    }
+                }
+            }
+            j.tags.retain(|t| t.key != from);
+        }
+        "delete" => {
+            let key = s("key");
+            if !j.tags.iter().any(|t| t.key == key) {
+                return Err("Tag not found".into());
+            }
+            j.tags.retain(|t| t.key != key);
+            for e in &mut j.entries {
+                e.tags.retain(|k| k != &key);
+            }
+        }
+        _ => return Err("Bad tag operation".into()),
+    }
+    Ok(())
+}
+
+/// The entry for the window, with status and the derived fields.
+pub fn entry_json(e: &JEntry, user: &UserData, sessions: &[Session]) -> Value {
+    let mut v = serde_json::to_value(e).unwrap_or(Value::Null);
+    let before = e.hours_before.unwrap_or(0.0) * 60.0;
+    let (minutes, first, last) = match &e.game {
+        Some(g) => {
+            let mine: Vec<&Session> = sessions.iter().filter(|s| &s.game == g).collect();
+            let total: f64 = mine.iter().map(|s| s.minutes).sum::<f64>() + before;
+            let real: Vec<&&Session> = mine.iter().filter(|s| s.minutes >= CHECKIN_MINUTES).collect();
+            let (first, last) = if !real.is_empty() {
+                (real.iter().map(|s| s.start.clone()).min(), real.iter().map(|s| s.end.clone()).max())
+            } else {
+                // Only check-ins: use the latest one.
+                let l = mine.iter().max_by_key(|s| s.end.clone());
+                (l.map(|s| s.start.clone()), l.map(|s| s.end.clone()))
+            };
+            (total, first, last)
+        }
+        None => (before, e.start.clone(), e.end.clone()),
+    };
+    let o = v.as_object_mut().unwrap();
+    o.insert("status".into(), json!(entry_status(e, user)));
+    o.insert("minutes".into(), json!((minutes * 10.0).round() / 10.0));
+    o.insert("firstPlayed".into(), json!(first));
+    o.insert("lastPlayed".into(), json!(last));
+    v
+}
+
+pub fn journal_json(j: &Journal, user: &UserData, sessions: &[Session]) -> Value {
+    json!({ "entries": j.entries.iter().map(|e| entry_json(e, user, sessions)).collect::<Vec<_>>(), "tags": j.tags })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: &str = "2026-12-20T10:00:00";
+
+    fn sess(game: &str, start: &str, end: &str, minutes: f64) -> Session {
+        Session { game: game.into(), start: start.into(), end: end.into(), minutes, source: String::new() }
+    }
+
+    fn put(j: &mut Journal, u: &mut UserData, body: Value) -> String {
+        save_entry(j, u, &body, NOW).unwrap()
+    }
+
+    #[test]
+    fn tag_labels_give_one_key() {
+        assert_eq!(tag_key("Co-op"), "coop");
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        let a = put(&mut j, &mut u, json!({ "name": "A", "newTags": ["Co-op", "coop", "co op"] }));
+        assert_eq!(j.tags, vec![Tag { key: "coop".into(), label: "Co-op".into() }]);
+        let e = j.entries.iter().find(|e| e.id == a).unwrap();
+        assert_eq!(e.tags, ["coop"]);
+        // A later save reuses the key and keeps the first label.
+        put(&mut j, &mut u, json!({ "name": "B", "newTags": ["CO OP"] }));
+        assert_eq!(j.tags.len(), 1);
+        assert_eq!(j.entries[1].tags, ["coop"]);
+    }
+
+    #[test]
+    fn merge_and_delete_update_entries() {
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        put(&mut j, &mut u, json!({ "name": "A", "newTags": ["Coop2", "Story"] }));
+        put(&mut j, &mut u, json!({ "name": "B", "newTags": ["Coop", "Coop2"] }));
+        tag_op(&mut j, &json!({ "op": "merge", "from": "coop2", "into": "coop" })).unwrap();
+        assert_eq!(j.entries[0].tags, ["story", "coop"]);
+        assert_eq!(j.entries[1].tags, ["coop"]);
+        assert!(!j.tags.iter().any(|t| t.key == "coop2"));
+        tag_op(&mut j, &json!({ "op": "rename", "key": "coop", "label": "Co-op" })).unwrap();
+        assert_eq!(j.tags.iter().find(|t| t.key == "coop").unwrap().label, "Co-op");
+        tag_op(&mut j, &json!({ "op": "delete", "key": "coop" })).unwrap();
+        assert_eq!(j.entries[0].tags, ["story"]);
+        assert!(j.entries[1].tags.is_empty());
+    }
+
+    #[test]
+    fn one_entry_per_game() {
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        let a = put(&mut j, &mut u, json!({ "name": "Elden Ring", "game": "Elden Ring", "rating": 9 }));
+        let b = put(&mut j, &mut u, json!({ "name": "Elden Ring", "game": "Elden Ring", "review": "Great" }));
+        assert_eq!(a, b);
+        assert_eq!(j.entries.len(), 1);
+        assert_eq!(j.entries[0].rating, Some(9.0));
+        assert_eq!(j.entries[0].review, "Great");
+    }
+
+    #[test]
+    fn status_lives_in_one_file() {
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        let a = put(&mut j, &mut u, json!({ "name": "Elden Ring", "game": "Elden Ring", "status": "Completed" }));
+        assert_eq!(u["Elden Ring"].status.as_deref(), Some("Completed"));
+        assert!(j.entries[0].status.is_none());
+        let b = put(&mut j, &mut u, json!({ "name": "Old game", "status": "Dropped" }));
+        assert_eq!(j.entries[1].status.as_deref(), Some("Dropped"));
+        assert_eq!(u.len(), 1);
+        assert_eq!(entry_status(&j.entries[0], &u).as_deref(), Some("Completed"));
+        assert!(save_entry(&mut j, &mut u, &json!({ "id": b, "status": "Abandoned" }), NOW).is_err());
+        assert_eq!(j.entries[1].status.as_deref(), Some("Dropped"));
+        assert!(save_entry(&mut j, &mut u, &json!({ "id": a, "rating": 9.3 }), NOW).is_err());
+    }
+
+    #[test]
+    fn minutes_and_dates_with_checkins() {
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        put(&mut j, &mut u, json!({ "name": "G", "game": "G", "hoursBefore": 2 }));
+        let s = vec![
+            sess("G", "2026-12-01T10:00:00", "2026-12-01T10:05:00", 5.0),
+            sess("G", "2026-12-02T10:00:00", "2026-12-02T12:00:00", 120.0),
+            sess("G", "2026-12-05T10:00:00", "2026-12-05T10:03:00", 3.0),
+            sess("Other", "2026-12-06T10:00:00", "2026-12-06T11:00:00", 60.0),
+        ];
+        let v = entry_json(&j.entries[0], &u, &s);
+        assert_eq!(v["minutes"], 248.0);
+        assert_eq!(v["firstPlayed"], "2026-12-02T10:00:00");
+        assert_eq!(v["lastPlayed"], "2026-12-02T12:00:00");
+        // Only check-ins: the last one counts.
+        let only = vec![s[0].clone(), s[2].clone()];
+        let v = entry_json(&j.entries[0], &u, &only);
+        assert_eq!(v["firstPlayed"], "2026-12-05T10:00:00");
+        // Unlinked: manual hours and dates.
+        put(&mut j, &mut u, json!({ "name": "U", "hoursBefore": 30, "start": "2025-01-02", "end": "2025-01-21" }));
+        let v = entry_json(&j.entries[1], &u, &s);
+        assert_eq!(v["minutes"], 1800.0);
+        assert_eq!(v["firstPlayed"], "2025-01-02");
+    }
+
+    #[test]
+    fn save_and_load_file() {
+        let path = std::env::temp_dir().join("ghostplay-test-journal.json");
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        put(&mut j, &mut u, json!({ "name": "A", "game": "A" }));
+        save(&path, &j).unwrap();
+        assert_eq!(linked_games(&path), HashSet::from(["A".to_string()]));
+        let _ = std::fs::remove_file(&path);
+    }
+}

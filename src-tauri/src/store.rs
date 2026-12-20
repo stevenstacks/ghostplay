@@ -5,6 +5,7 @@
 //! sessions.csv  every play session: "Game","Start","End","Minutes"
 //! games.json    every game ever found (folder, exe, Steam app ID, cover, details); never shrinks
 //! userdata.json status, favorite, hidden per game
+//! journal.json  game journal: entries (rating, review, tags) and the tag list
 //! state.json    games playing right now, so a crash or shutdown can close the session later
 
 use chrono::NaiveDateTime;
@@ -17,7 +18,9 @@ use std::io::Write;
 use std::path::Path;
 
 pub const TIME_FMT: &str = "%Y-%m-%dT%H:%M:%S";
-pub const STATUSES: [&str; 7] = ["Backlog", "Plan to play", "Playing", "On hold", "Beaten", "Completed", "Abandoned"];
+pub const STATUSES: [&str; 8] = ["Backlog", "Plan to play", "Playing", "On hold", "Played", "Beaten", "Completed", "Dropped"];
+/// Sessions shorter than this are check-ins (a quick look at the game).
+pub const CHECKIN_MINUTES: f64 = 10.0;
 pub const DEFAULT_IGNORE: &str = "unins|setup|redist|crash|report|launcher_helper|dxweb|vc_redist|QuickSFV";
 
 pub fn fmt_time(t: NaiveDateTime) -> String {
