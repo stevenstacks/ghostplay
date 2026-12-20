@@ -391,7 +391,11 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hearts.edit .hh { cursor: pointer; }
   .hearts.edit .hh:hover { color: var(--text); }
   .heartrow { display: flex; align-items: center; gap: 10px; }
-  .heartrow .rv { min-width: 28px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+  /* Scale, not width, so the other hearts do not move. */
+  .hh.val { transform: scale(1.3); z-index: 1; }
+  .hh .hv { position: absolute; inset: 0 0 2px; display: grid; place-items: center; font-size: 9px; font-weight: 800; line-height: 1;
+            color: var(--bg); font-variant-numeric: tabular-nums; pointer-events: none; }
+  .hh .hv.long { font-size: 8px; letter-spacing: -.3px; }
   .modal.jed { width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
   .modal.jed h2, .modal.pg h2 { margin-bottom: 12px; }
   .ed-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0 -12px 12px; }
@@ -979,17 +983,20 @@ $("view").addEventListener("click", e => {
 });
 
 // ---------- hearts ----------
+// The whole number sits in the last full heart.
 function heartsHtml(v) {
   let s = "";
+  const at = Math.floor(v || 0);   // the half heart shows the .5
   for (let i = 1; i <= 10; i++) {
     const w = v >= i ? 100 : v >= i - .5 ? 50 : 0;
-    s += `<span class="hh" data-n="${i}">${icon("heart")}<span class="fill" style="width:${w}%">${icon("heart", "filled")}</span></span>`;
+    const num = i === at ? `<b class="hv ${at > 9 ? "long" : ""}">${at}</b>` : "";
+    s += `<span class="hh ${num ? "val" : ""}" data-n="${i}">${icon("heart")}<span class="fill" style="width:${w}%">${icon("heart", "filled")}</span>${num}</span>`;
   }
   return s;
 }
 // Left half of a heart is .5. A click on the same value clears the rating.
 function makeHearts(host, st) {
-  const draw = () => { host.innerHTML = `<span class="heartrow"><span class="hearts edit" role="group" aria-label="Rating">${heartsHtml(st.rating ?? 0)}</span><span class="rv">${st.rating ?? ""}</span></span>`; };
+  const draw = () => { host.innerHTML = `<span class="heartrow"><span class="hearts edit" role="group" aria-label="Rating${st.rating ? ": " + st.rating : ""}">${heartsHtml(st.rating ?? 0)}</span></span>`; };
   host.onclick = e => {
     const h = e.target.closest(".hh"); if (!h) return;
     const r = h.getBoundingClientRect();
