@@ -951,7 +951,9 @@ function detail(g) {
 // ---------- journey ----------
 function weekStart(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
 if (!["games", "timeline", "recap"].includes(ui.jy)) ui.jy = "games"; ui.jper ??= "year"; ui.tz ??= "year";
-ui.tyear ??= new Date().getFullYear(); ui.tmonth ??= new Date().getMonth(); ui.tweek ??= +weekStart(new Date());
+// Timeline always opens on today's week, month and year.
+function tlToday() { const n = new Date(); ui.tyear = n.getFullYear(); ui.tmonth = n.getMonth(); ui.tweek = +weekStart(n); }
+tlToday();
 const DONE = ["Completed"];
 // Local date from "YYYY-MM-DD" or "YYYY-MM-DD HH:MM:SS". Plain Date() would read a bare date as UTC.
 const pd = s => {
@@ -1199,7 +1201,7 @@ $("view").addEventListener("click", e => {
     ui.jper = d.per;
     if (d.per === "custom") { ui.jfrom ||= ymd(new Date(new Date().getFullYear(), 0, 1)); ui.jto ||= ymd(new Date()); }
   }
-  if (d.tz) ui.tz = d.tz;
+  if (d.tz) { ui.tz = d.tz; tlToday(); }
   if (d.tnav) {
     const n = +d.tnav;
     if (ui.tz === "year") ui.tyear += n;
