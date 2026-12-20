@@ -1,3 +1,4 @@
+mod journal;
 mod steam;
 mod steamlib;
 mod store;
@@ -148,6 +149,17 @@ fn change_folders(app: &AppHandle, sh: &Shared, body: &Value) -> R {
 
 // ------------------------------------------------------------------ commands
 
+/// Minutes per game, as the library shows them (Steam time and manual hours included).
+fn library_minutes(sh: &Shared) -> std::collections::HashMap<String, f64> {
+    let core = sh.core.lock().unwrap();
+    core.data["games"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|g| Some((g["name"].as_str()?.to_string(), g["minutes"].as_f64()?)))
+        .collect()
+}
+
 /// One entry point for the window, with the same paths as the first (HTTP) version.
 #[tauri::command]
 async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Option<Value>) -> R {
@@ -160,6 +172,123 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             // A fixed address only: the What's new page on the GhostPlay website.
             app.opener().open_url("https://ghostplay.eaiku.com/updates.html", None::<&str>).map_err(|e| e.to_string())?;
             return Ok(json!({ "ok": true }));
+        }
+        "/api/journal" | "journal" => {
+            let j = journal::load(&sh.file("journal.json"));
+            let sessions = store::read_sessions(&sh.file("sessions.csv"));
+            return Ok(journal::journal_json(&j, &sh.user_data(), &sessions, &library_minutes(&sh)));
+        }
+        "/api/journal/save" | "journal/save" => {
+            let game = body["game"].as_str().filter(|g| !g.is_empty());
+            if let Some(g) = game {
+                if !sh.core.lock().unwrap().known.contains(g) {
+                    return Err("Game not in the library".into());
+                }
+            }
+            let path = sh.file("journal.json");
+            let now = store::fmt_time(chrono::Local::now().naive_local());
+            let (id, j, user) = {
+                let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                let mut j = journal::load(&path);
+                let mut user = sh.user_data();
+                let id = journal::save_entry(&mut j, &mut user, &body, &now)?;
+                journal::save(&path, &j)?;
+                if j.entries.iter().any(|e| e.id == id && journal::wants_cover(e)) {
+                    spawn_cover(&app, sh.inner().clone(), id.clone());
+                }
+                sh.save_user_data(&user);
+                (id, j, user)
+            };
+            sh.rebuild(&mut sh.core.lock().unwrap());
+            let sessions = store::read_sessions(&sh.file("sessions.csv"));
+            let e = j.entries.iter().find(|e| e.id == id).ok_or("Entry not found")?;
+            return Ok(journal::entry_json(e, &user, &sessions, &library_minutes(&sh)));
+        }
+        "/api/journal/steam-find" | "journal/steam-find" => {
+            // Only games with Steam play time: that proves the user played them there.
+            let name = body["name"].as_str().unwrap_or("").trim().to_string();
+            let cfg = sh.core.lock().unwrap().cfg.clone();
+            let Some(root) = tracker::steam_root(&cfg).filter(|_| !name.is_empty()) else { return Ok(json!(null)) };
+            let times = steamlib::playtimes(&root);
+            let found = tauri::async_runtime::spawn_blocking(move || steam::find_app_id(&name, None, &cfg)).await.map_err(|e| e.to_string())?;
+            let Some((id, minutes)) = found.and_then(|id| times.get(&id).map(|t| (id, t.0))).filter(|(_, m)| *m > 0.0) else { return Ok(json!(null)) };
+            let game = sh.core.lock().unwrap().reg.iter().find(|(_, e)| e.app_id.as_deref() == Some(&id)).map(|(n, _)| n.clone());
+            return Ok(json!({ "appId": id, "minutes": minutes, "game": game }));
+        }
+        "/api/steam-add" | "steam-add" => {
+            let now = store::fmt_time(chrono::Local::now().naive_local());
+            let (id, name) = (body["appId"].as_str().unwrap_or(""), body["name"].as_str().unwrap_or(""));
+            let (game, cfg) = {
+                let mut core = sh.core.lock().unwrap();
+                let mut cfg = core.cfg.clone();
+                let game = journal::add_steam_game(&mut core.reg, &mut cfg, id, name, &now)?;
+                write_json(&sh.file("games.json"), &core.reg).map_err(|e| e.to_string())?;
+                core.known.insert(game.clone());
+                (game, cfg)
+            };
+            save_config(&sh, cfg)?;
+            log(&sh.dir, &format!("Steam game added from journal: {game}"));
+            sh.wake();
+            return Ok(json!({ "game": game }));
+        }
+        "/api/journal/delete" | "journal/delete" => {
+            let path = sh.file("journal.json");
+            let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let mut j = journal::load(&path);
+            let id = body["id"].as_str().unwrap_or("");
+            journal::delete_entry(&mut j, id)?;
+            journal::save(&path, &j)?;
+            journal::remove_own_files(&sh.dir.join("covers"), id);
+            return Ok(json!({ "ok": true }));
+        }
+        "/api/journal/art" | "journal/art" => {
+            let id = body["id"].as_str().unwrap_or("").to_string();
+            let reset = body["reset"].as_bool().unwrap_or(false);
+            let path = sh.file("journal.json");
+            let file = if reset {
+                None
+            } else {
+                let app2 = app.clone();
+                let picked = tauri::async_runtime::spawn_blocking(move || {
+                    app2.dialog().file().set_title("Choose a poster image").add_filter("Images", &["jpg", "jpeg", "png"]).blocking_pick_file()
+                })
+                .await
+                .map_err(|e| e.to_string())?;
+                let Some(src) = picked.and_then(|p| p.into_path().ok()) else { return Ok(json!({ "ok": false })) };
+                Some(save_journal_image(&sh.dir, &id, &src)?)
+            };
+            let (e, user) = {
+                let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                let mut j = journal::load(&path);
+                let e = j.entries.iter_mut().find(|e| e.id == id).ok_or("Entry not found")?;
+                if e.game.is_some() {
+                    return Err("A linked game uses its library poster".into());
+                }
+                // The old picked file goes; a Steam or Wikipedia file may belong to the library.
+                journal::remove_own_files(&sh.dir.join("covers"), &id);
+                e.cover = file.clone();
+                e.cover_tried = file.is_some();
+                let e = e.clone();
+                journal::save(&path, &j)?;
+                (e, sh.user_data())
+            };
+            if file.is_none() {
+                spawn_cover(&app, sh.inner().clone(), id.clone());
+            }
+            let sessions = store::read_sessions(&sh.file("sessions.csv"));
+            return Ok(journal::entry_json(&e, &user, &sessions, &library_minutes(&sh)));
+        }
+        "/api/tags/save" | "tags/save" => {
+            let path = sh.file("journal.json");
+            let j = {
+                let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                let mut j = journal::load(&path);
+                journal::tag_op(&mut j, &body)?;
+                journal::save(&path, &j)?;
+                j
+            };
+            let sessions = store::read_sessions(&sh.file("sessions.csv"));
+            return Ok(journal::journal_json(&j, &sh.user_data(), &sessions, &library_minutes(&sh)));
         }
         "/api/scan" => {
             sh.wake();
@@ -293,6 +422,11 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             let mut core = sh.core.lock().unwrap();
             sh.rebuild(&mut core);
             Ok(core.data.clone())
+        }
+        "/api/size" => {
+            let f = folder.filter(|f| Path::new(f).is_dir()).ok_or("Folder not found.")?;
+            let bytes = tauri::async_runtime::spawn_blocking(move || tracker::dir_size(Path::new(&f))).await.map_err(|e| e.to_string())?;
+            Ok(json!({ "bytes": bytes }))
         }
         "/api/uninstall" => {
             let f = folder.filter(|f| Path::new(f).is_dir()).ok_or("Folder not found.")?;
@@ -556,6 +690,66 @@ fn save_custom_image(dir: &Path, name: &str, kind: &str, src: &Path) -> Result<S
     Ok(format!("covers/{file}"))
 }
 
+/// Copy a picked JPG or PNG to covers/journal-<id>-custom-<time>.<ext>. The time beats the cache.
+fn save_journal_image(dir: &Path, id: &str, src: &Path) -> Result<String, String> {
+    let bytes = fs::read(src).map_err(|e| format!("Could not read the image: {e}"))?;
+    if bytes.len() > 30 * 1024 * 1024 {
+        return Err("The image is too large (max 30 MB).".into());
+    }
+    let ext = if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "jpg"
+    } else if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "png"
+    } else {
+        return Err("Use a JPG or PNG image.".into());
+    };
+    if !id.starts_with("j_") || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err("Bad entry id".into());
+    }
+    let file = format!("journal-{id}-custom-{}.{ext}", chrono::Local::now().format("%Y%m%d%H%M%S"));
+    fs::create_dir_all(dir.join("covers")).map_err(|e| e.to_string())?;
+    fs::write(dir.join("covers").join(&file), bytes).map_err(|e| format!("Could not save the image: {e}"))?;
+    Ok(file)
+}
+
+static COVER_BUSY: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Find a poster in the background, so a save never waits for the network.
+fn spawn_cover(app: &AppHandle, sh: Arc<Shared>, id: String) {
+    {
+        let mut busy = COVER_BUSY.lock().unwrap_or_else(|e| e.into_inner());
+        if busy.contains(&id) {
+            return;
+        }
+        busy.push(id.clone());
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let path = sh.file("journal.json");
+        // A second round runs when the name changed during the search.
+        for _ in 0..3 {
+            let name = {
+                let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                journal::load(&path).entries.into_iter().find(|e| e.id == id && journal::wants_cover(e)).map(|e| e.name)
+            };
+            let Some(name) = name else { break };
+            let cfg = sh.core.lock().unwrap().cfg.clone();
+            let found = journal::fetch_cover(&sh.dir, &cfg, &name);
+            let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let mut j = journal::load(&path);
+            let Some(e) = j.entries.iter_mut().find(|e| e.id == id && e.name == name && journal::wants_cover(e)) else { continue };
+            log(&sh.dir, &format!("Journal cover {}: {name}", if found.is_some() { "saved" } else { "not found" }));
+            e.cover = found;
+            e.cover_tried = true;
+            if journal::save(&path, &j).is_ok() {
+                let _ = app.emit("data-changed", ());
+            }
+            break;
+        }
+        COVER_BUSY.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| x != &id);
+    });
+}
+
 #[tauri::command]
 async fn pick_folder(app: AppHandle) -> Option<String> {
     let picked = app.dialog().file().set_title("Choose a folder with games").blocking_pick_folder()?;
@@ -659,6 +853,10 @@ pub fn run() {
             app.manage(sh.clone());
             setup_tray(app)?;
             let handle = app.handle().clone();
+            // Entries added before this feature, or while offline, get a poster now.
+            for e in journal::load(&sh.file("journal.json")).entries.iter().filter(|e| journal::wants_cover(e)) {
+                spawn_cover(&handle, sh.clone(), e.id.clone());
+            }
             std::thread::spawn(move || tracker::run(handle, sh, rx));
             // Started at sign-in: stay in the tray. Started by the user: show the window.
             if !std::env::args().any(|a| a == "--hidden") {

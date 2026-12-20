@@ -62,12 +62,7 @@ impl Shared {
     }
     pub fn user_data(&self) -> UserData {
         let mut u: UserData = read_json(&self.file("userdata.json")).unwrap_or_default();
-        // "Not played" was renamed to "Backlog".
-        for e in u.values_mut() {
-            if e.status.as_deref() == Some("Not played") {
-                e.status = Some("Backlog".into());
-            }
-        }
+        migrate_statuses(&mut u);
         u
     }
     pub fn save_user_data(&self, u: &UserData) {
@@ -100,6 +95,18 @@ impl Shared {
         let (data, known) = build_data(&self.dir, core, &user, &sessions);
         core.data = data;
         core.known = known;
+    }
+}
+
+/// Old status names: "Not played" is now "Backlog", "Abandoned" is now "Dropped".
+fn migrate_statuses(u: &mut UserData) {
+    for e in u.values_mut() {
+        match e.status.as_deref() {
+            Some("Not played") => e.status = Some("Backlog".into()),
+            Some("Abandoned") => e.status = Some("Dropped".into()),
+            Some("Beaten") => e.status = Some("Completed".into()),
+            _ => {}
+        }
     }
 }
 
@@ -239,6 +246,18 @@ fn steam_sync(sh: &Shared, core: &mut Core, sessions: &[Session]) -> bool {
         changed = true;
     }
     changed
+}
+
+/// Bytes of all files below a folder. Links are not followed, so nothing counts twice.
+pub fn dir_size(p: &Path) -> u64 {
+    let Ok(rd) = fs::read_dir(p) else { return 0 };
+    rd.flatten()
+        .map(|e| match e.path().symlink_metadata() {
+            Ok(m) if m.is_dir() => dir_size(&e.path()),
+            Ok(m) if m.is_file() => m.len(),
+            _ => 0,
+        })
+        .sum()
 }
 
 pub fn trim_sep(p: &str) -> String {
@@ -413,8 +432,8 @@ fn build_data(dir: &Path, core: &Core, user: &UserData, sessions: &[Session]) ->
             "hidden": u.and_then(|u| u.hidden).unwrap_or(false),
         }));
     }
-    let all: Vec<Value> = sessions.iter().map(|s| json!({ "game": s.game, "start": s.start, "end": s.end, "minutes": s.minutes, "source": s.source })).collect();
-    let data = json!({ "generated": fmt_time(now), "statuses": STATUSES, "games": games, "sessions": all });
+    let all: Vec<Value> = sessions.iter().map(|s| json!({ "game": s.game, "start": s.start, "end": s.end, "minutes": s.minutes, "source": s.source, "checkin": s.minutes < CHECKIN_MINUTES })).collect();
+    let data = json!({ "generated": fmt_time(now), "statuses": STATUSES, "checkinMinutes": CHECKIN_MINUTES, "games": games, "sessions": all });
     (data, names.into_iter().collect())
 }
 
@@ -458,8 +477,8 @@ pub fn delete_art(dir: &Path, reg: &Registry, gone: &Entry) {
 }
 
 /// Uninstalled games with nothing worth keeping: no play time, no favorite, no own images,
-/// and no status the user set. "Playing" counts as unset, because the tracker sets it.
-fn forget_unused(dir: &Path, core: &mut Core, user: &mut UserData, sessions: &[Session]) -> bool {
+/// no journal entry, and no status the user set. "Playing" counts as unset, because the tracker sets it.
+fn forget_unused(dir: &Path, core: &mut Core, user: &mut UserData, sessions: &[Session], journal_games: &HashSet<String>) -> bool {
     let gone: Vec<String> = core
         .reg
         .keys()
@@ -470,6 +489,7 @@ fn forget_unused(dir: &Path, core: &mut Core, user: &mut UserData, sessions: &[S
                 && !sessions.iter().any(|s| &s.game == *n)
                 && !core.cfg.manual_hours.contains_key(*n)
                 && core.reg[*n].steam_before.is_none()
+                && !journal_games.contains(*n)
                 && !u.and_then(|u| u.favorite).unwrap_or(false)
                 && u.map(|u| u.cover.is_none() && u.hero.is_none()).unwrap_or(true)
                 && matches!(u.and_then(|u| u.status.as_deref()), None | Some("") | Some("Backlog") | Some("Plan to play") | Some("Playing"))
@@ -631,7 +651,8 @@ fn tick(app: &AppHandle, sh: &Shared, sys: &mut System, tried: &mut HashSet<Stri
             .collect();
         let mut user = sh.user_data();
         let sessions = read_sessions(&sh.file("sessions.csv"));
-        if forget_unused(&dir, &mut core, &mut user, &sessions) {
+        let journal_games = crate::journal::linked_games(&sh.file("journal.json"));
+        if forget_unused(&dir, &mut core, &mut user, &sessions, &journal_games) {
             let _ = write_json(&sh.file("games.json"), &core.reg);
             sh.save_user_data(&user);
         }
@@ -733,6 +754,17 @@ pub fn run(app: AppHandle, sh: Arc<Shared>, rx: Receiver<()>) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn dir_size_counts_nested_files() {
+        let dir = std::env::temp_dir().join(format!("gp-size-{}", std::process::id()));
+        fs::create_dir_all(dir.join("a/b")).unwrap();
+        fs::write(dir.join("x.bin"), [0u8; 100]).unwrap();
+        fs::write(dir.join("a/b/y.bin"), [0u8; 50]).unwrap();
+        assert_eq!(dir_size(&dir), 150);
+        assert_eq!(dir_size(&dir.join("missing")), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     fn core_with(names: &[&str], installed: &[&str]) -> Core {
         Core {
             cfg: Config::default(),
@@ -755,10 +787,34 @@ mod tests {
         user.insert("Fav".into(), UserEntry { favorite: Some(true), ..Default::default() });
         user.insert("Done".into(), UserEntry { status: Some("Completed".into()), ..Default::default() });
         let sessions = vec![Session { game: "Re2".into(), start: "2026-12-01T10:00:00".into(), end: "2026-12-01T12:00:00".into(), minutes: 120.0, source: String::new() }];
-        assert!(forget_unused(&dir, &mut core, &mut user, &sessions));
+        assert!(forget_unused(&dir, &mut core, &mut user, &sessions, &HashSet::new()));
         let left: Vec<&str> = core.reg.keys().map(|s| s.as_str()).collect();
         assert_eq!(left, ["Done", "Fav", "Mio", "Re2"]);
         assert!(!user.contains_key("Gta"));
+    }
+
+    #[test]
+    fn keeps_journal_game_without_sessions() {
+        let dir = std::env::temp_dir().join("ghostplay-test-forget-journal");
+        let _ = fs::create_dir_all(&dir);
+        let mut core = core_with(&["Journal", "Plain"], &[]);
+        let mut user = UserData::new();
+        let keep: HashSet<String> = ["Journal".to_string()].into();
+        assert!(forget_unused(&dir, &mut core, &mut user, &[], &keep));
+        assert!(core.reg.contains_key("Journal"));
+        assert!(!core.reg.contains_key("Plain"));
+    }
+
+    #[test]
+    fn old_status_names_move() {
+        let mut u = UserData::new();
+        for (n, s) in [("A", "Abandoned"), ("B", "Not played"), ("C", "Beaten")] {
+            u.insert(n.into(), UserEntry { status: Some(s.into()), ..Default::default() });
+        }
+        migrate_statuses(&mut u);
+        assert_eq!(u["A"].status.as_deref(), Some("Dropped"));
+        assert_eq!(u["B"].status.as_deref(), Some("Backlog"));
+        assert_eq!(u["C"].status.as_deref(), Some("Completed"));
     }
 
     #[test]

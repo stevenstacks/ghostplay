@@ -18,7 +18,7 @@ GhostPlay is a small desktop app for Windows and macOS, made with [Tauri](https:
 - **Library** with covers in a grid, search, sorting and an Installed / All Games switch
 - **Game page** with artwork, description, developer, release date, genres and Metacritic score from the Steam store
 - **Play button**, and a button that opens the game folder
-- **Status** (Backlog, Plan to play, Playing, Beaten, Completed, …) and **favorites**
+- **Status** (Backlog, Plan to play, Playing, Played, Completed, …) and **favorites**
 - **Statistics**: hours per week, most played games, games by status
 - **Random game** picker
 - **Settings** page to add and remove game folders, with a folder picker and a Scan now button
