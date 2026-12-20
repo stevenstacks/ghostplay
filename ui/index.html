@@ -488,7 +488,8 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .jrow .h .pf { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 6px; white-space: nowrap; }
   .jrow .n .i { margin-left: 6px; color: var(--muted); }
   .jrow .n .dot { display: inline-block; margin-left: 8px; vertical-align: 1px; }
-  .jr { flex: none; width: 64px; display: flex; justify-content: center; }
+  .jr { flex: none; width: 100px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .jmood { width: 40px; height: 40px; }
   .jr .rbig.unset { opacity: .3; }
   .rdrip .i { stroke-width: 1.5; }
   .rdrip b { inset: 0 0 12px; }   /* the drips make the heart body sit high */
@@ -1401,6 +1402,7 @@ function gamesView() {
       <button class="play small" data-jact="add">${icon("plus", "sm")}Add game</button></div>
     <div id="jMiss"></div><div id="jRows"></div>`;
 }
+const moodOf = r => r <= 3 ? "melt" : r <= 5.5 ? "bored" : r <= 8 ? "happy" : "amazed";
 function jRow(e) {
   const last = e.lastPlayed || (e.game && findGame(e.game)?.lastPlayed);   // Steam knows play outside GhostPlay
   const tags = (e.tags || []).map(k => `<span class="tag">${esc(tagLabel(k))}</span>`).join("");
@@ -1409,7 +1411,7 @@ function jRow(e) {
     ${jart(e, "thumb")}
     <div class="t"><div class="n">${esc(e.name)}${e.game && findGame(e.game)?.steam ? " " + steamMark("Steam game: hours come from Steam") : ""}${e.status ? ` <span title="${esc(e.status)}">${statusIcon(e.status)}</span>` : ""}${e.needsReview ? `<span class="dot" title="Needs a review"></span>` : ""}</div>
       ${pf || tags ? `<div class="h">${pf}${tags}</div>` : ""}</div>
-    <div class="jr" title="${e.rating == null ? "Not rated" : "Rating " + e.rating + " of 10"}"><span class="rbig rdrip ${e.rating == null ? "unset" : ""}">${icon("heart-drip")}<span class="rfill">${icon("heart-drip", "filled")}</span><b class="${String(e.rating ?? "").length > 2 ? "sm" : ""}">${e.rating ?? ""}</b></span></div>
+    <div class="jr" title="${e.rating == null ? "Not rated" : "Rating " + e.rating + " of 10"}">${e.rating == null ? "" : `<img class="jmood" src="/app/ghost-${moodOf(e.rating)}.png" alt="">`}<span class="rbig rdrip ${e.rating == null ? "unset" : ""}">${icon("heart-drip")}<span class="rfill">${icon("heart-drip", "filled")}</span><b class="${String(e.rating ?? "").length > 2 ? "sm" : ""}">${e.rating ?? ""}</b></span></div>
     <div class="jm"><b>${e.minutes ? hours(e.minutes) + " h" : "–"}</b>${last ? esc(lastTxt(last)) : "No play date"}</div>
   </div>`;
 }
