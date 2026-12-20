@@ -356,12 +356,16 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .tl-labels { flex: none; width: 220px; padding-top: 36px; padding-right: 12px; }
   .tl-l { height: 56px; display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
   .tl-l:hover .tl-n { color: var(--accent2); }
+  .tl-t { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .tl-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  .tl-m { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .tl-m .i { width: 13px; height: 13px; vertical-align: 0; }
+  .tl-rt { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--accent); }
+  .tl-rt .i { width: 11px; height: 11px; }
   .tlc { flex: none; position: relative; width: 28px; height: 42px; border-radius: 4px; overflow: hidden; display: grid; place-items: center; font-size: 9px; font-weight: 700; color: var(--bg); }
   .tlc img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .tlc.ph { background: var(--sel); color: var(--muted); }
   .tlc .i, .chcover .i { width: 14px; height: 14px; }
-  .i.tl-tr { width: 14px; height: 14px; }
   .tl-wrap { position: relative; flex: 1; min-width: 0; }
   .tl-scroll { overflow-x: auto; padding-bottom: 6px; }
   .tl-scroll::-webkit-scrollbar { height: 10px; }
@@ -381,12 +385,10 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .tl-row:hover { fill: var(--hover); }
   .tl-today { stroke: var(--accent2); stroke-width: 1; stroke-dasharray: 3 3; }
   svg text.tl-tt { fill: var(--accent2); font-weight: 600; }
-  svg text.tl-r { fill: var(--text); pointer-events: none; }
   .st-done { fill: var(--st-done); stroke: var(--st-done); } .st-played { fill: var(--st-played); stroke: var(--st-played); }
   .st-playing { fill: var(--st-playing); stroke: var(--st-playing); } .st-hold { fill: var(--st-hold); stroke: var(--st-hold); }
   .st-drop { fill: var(--panel); stroke: var(--st-dropped); stroke-width: 1.5; } .st-other { fill: var(--st-other); stroke: var(--st-other); }
   .tl-seg { pointer-events: none; }
-  .tl-tr { color: var(--text); pointer-events: none; }
   .tl-leg { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; color: var(--muted); font-size: 12px; }
   .tl-leg span { display: inline-flex; align-items: center; gap: 6px; }
   .tl-leg svg { width: 12px; height: 12px; }
@@ -642,7 +644,7 @@ const initials = n => n.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w[0])).slice
 const art = (g, cls, extra = "") => `<div class="${cls}" style="background:${color(g.name)}">${g.cover
     ? `<img src="${esc(fileUrl(g.cover))}" alt="" loading="lazy" onerror="this.replaceWith('${esc(initials(g.name))}')">`
     : g.loading ? `<span class="aload" title="Getting the cover…">${icon("loader", cls === "thumb" ? "sm spin" : "spin")}</span>`
-    : esc(initials(g.name))}${!g.steam || cls === "thumb" ? "" : cls === "cover" ? `<span class="ribbon">${icon("steam", "mark")}STEAM</span>` : `<span class="sbadge">${icon("steam", "mark")}</span>`}${extra}</div>`;
+    : esc(initials(g.name))}${!g.steam || cls === "thumb" || cls === "tlc" ? "" : cls === "cover" ? `<span class="ribbon">${icon("steam", "mark")}STEAM</span>` : `<span class="sbadge">${icon("steam", "mark")}</span>`}${extra}</div>`;
 let toastTimer;
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3500); }
 // Poster of a journal entry: the library game's, or its own when it is not linked.
@@ -1078,7 +1080,14 @@ function tlRows() {
         else { if (f < o.a) o.a = f; if (t > o.b) o.b = t; o.m += s.minutes; }
       });
       segs = [...days.values()].sort((x, y) => x.a - y.a);
-      if (!segs.length) { if (s0 && e0) segs = bar(s0, e0); else dot = pd(e.lastPlayed); }
+      // Steam keeps no history: your start date and Steam's last play fill the gap.
+      let a = segs[0]?.a, b = segs.at(-1)?.b;
+      const steamLast = pd(findGame(e.game)?.lastPlayed), endDay = e0 && new Date(e0.getTime() + 864e5);
+      if (s0 && (!a || s0 < a)) a = s0;
+      if (endDay && (!b || endDay > b)) b = endDay;
+      if (steamLast && (!b || steamLast > b)) b = steamLast;
+      segs = a && b && b - a > 864e5 / 2 ? [{ a, b, full: !!endDay && +b === +endDay }] : [];
+      if (!segs.length) dot = a || b || pd(e.lastPlayed);
     } else if (s0 && e0) segs = bar(s0, e0);
     else if (e0) dot = e0;
     else if (s0) { if (e.status === "Playing") segs = [{ a: s0, b: now, m: null }]; else dot = s0; }
@@ -1144,13 +1153,6 @@ function timelineView() {
       g += `<rect class="tl-seg ${cls}" x="${xa}" y="${y - 9}" width="${xb - xa}" height="18" rx="6"/>`; start = xa; end = xb;
     }
     if (r.dot && r.dot >= r0 && r.dot < r1) { const px = x(r.dot); g += `<circle class="tl-seg ${cls}" cx="${px}" cy="${y}" r="7"/>`; end = px + 7; start = px - 7; }
-    const lastEnd = r.segs.length ? r.segs[r.segs.length - 1].b : r.dot;
-    let tx = end + 6;
-    if (done && lastEnd < r1) { g += `<svg class="i tl-tr" x="${end + 4}" y="${y - 7}" width="14" height="14" viewBox="0 0 24 24">${ICONS.trophy}</svg>`; tx = end + 24; }
-    if (e.rating != null) {
-      const fits = tx + 40 <= W || start < 48;   // left of the bar only if there is room
-      g += `<text class="tl-r" x="${fits ? tx : start - 6}" y="${y + 4}" text-anchor="${fits ? "start" : "end"}">♥ ${e.rating}</text>`;
-    }
   });
   if (now >= r0 && now < r1) {
     const tx = x(now);
@@ -1158,7 +1160,8 @@ function timelineView() {
   }
   g += "</svg>";
   const label = r => { const e = r.e, gm = e.game ? findGame(e.game) : null;
-    return `<div class="tl-l" data-j="${esc(e.id)}" title="${esc(e.name)}">${jart(e, "tlc")}<span class="tl-n">${esc(e.name)}</span></div>`; };
+    const meta = [gm?.steam ? icon("steam", "mark") : "", e.status ? statusIcon(e.status) : "", e.rating != null ? `<span class="tl-rt">${icon("heart", "filled sm")}${e.rating}</span>` : ""].join("");
+    return `<div class="tl-l" data-j="${esc(e.id)}" title="${esc(e.name)}">${jart(e, "tlc")}<span class="tl-t"><span class="tl-n">${esc(e.name)}</span>${meta ? `<span class="tl-m">${meta}</span>` : ""}</span></div>`; };
   const zoom = [["week", "Week"], ["month", "Month"], ["year", "Year"], ["all", "All time"]];
   const wEnd = new Date(ui.tweek + 6 * 864e5), wk = new Date(ui.tweek);
   const navTxt = ui.tz === "year" ? ui.tyear : ui.tz === "month" ? MONTHS[ui.tmonth] + " " + ui.tyear
@@ -1613,8 +1616,8 @@ function drawEditor() {
       <div class="fld"><span class="lbl">Tags</span><div id="edTags"></div></div>
       <div class="fld"><span class="lbl">Platforms</span><div class="chips" id="edPf">${pfs.map(p => `<button type="button" class="chip ${e.platforms.includes(p) ? "on" : ""}" data-pf="${esc(p)}">${esc(p)}</button>`).join("")}</div></div>
       <div class="fgrid">
-        ${linked ? "" : `<div class="fld"><label for="edStart">Start</label><input class="in" type="date" id="edStart" data-f="start" value="${esc(e.start || "")}"></div>
-        <div class="fld"><label for="edEnd">End</label><input class="in" type="date" id="edEnd" data-f="end" value="${esc(e.end || "")}"></div>`}
+        <div class="fld"><label for="edStart">Start</label><input class="in" type="date" id="edStart" data-f="start" value="${esc(e.start || "")}"></div>
+        <div class="fld"><label for="edEnd">End</label><input class="in" type="date" id="edEnd" data-f="end" value="${esc(e.end || "")}"></div>
         <div class="fld"><label for="edHours">${e.steamLink ? "Hours played elsewhere" : linked ? "Hours before GhostPlay" : "Hours"}</label><input class="in" type="number" min="0" step="0.5" id="edHours" data-f="hoursBefore" value="${e.hoursBefore ?? ""}"></div>
       </div>
       ${e.steamLink ? `<div class="fnote">Steam adds its ${hours(e.steam.minutes)} h. Keep only hours from other platforms here, or leave it empty.</div>` : ""}
