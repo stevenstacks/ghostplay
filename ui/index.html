@@ -1234,7 +1234,7 @@ function statsPage() {
   games.filter(g => g.playing).forEach(g => addTo(g.playingSince, (now - new Date(g.playingSince)) / 60000));
   const thisWeek = weeks[11].m;
 
-  const top = [...games].filter(g => g.minutes > 0).sort((a, b) => b.minutes - a.minutes);
+  const top = games.filter(g => g.minutes >= L.checkinMinutes).sort((a, b) => b.minutes - a.minutes);   // check-in-only games add noise
   const counts = L.statuses.map(s => ({ s, n: games.filter(g => statusOf(g) === s).length })).filter(x => x.n);
   const maxCount = Math.max(1, ...counts.map(x => x.n));
 
