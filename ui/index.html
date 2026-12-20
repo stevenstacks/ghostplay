@@ -979,11 +979,13 @@ function recapView() {
   const real = ss.filter(s => !s.checkin), checkins = ss.length - real.length;
   // Minutes per entry in the period. All time also holds hours from before tracking.
   const per = new Map();
+  // Hours with no session (Steam time before import, typed hours) belong to the end date, else the start date.
   J.entries.forEach(e => {
+    const tracked = e.game ? L.sessions.filter(s => s.game === e.game).reduce((t, s) => t + s.minutes, 0) : 0;
+    const loose = Math.max(0, (e.minutes || 0) - tracked), anchor = pd(e.end) || pd(e.start);
     const m = all ? e.minutes || 0
-      : e.game ? ss.filter(s => s.game === e.game).reduce((t, s) => t + s.minutes, 0)
-      : inR(pd(e.end)) || inR(pd(e.start)) ? (e.hoursBefore || 0) * 60 : 0;
-    if (m > 0) per.set(e.id, m);
+      : (e.game ? ss.filter(s => s.game === e.game).reduce((t, s) => t + s.minutes, 0) : 0) + (inR(anchor) ? loose : 0);
+    if (m >= L.checkinMinutes) per.set(e.id, m);
   });
   const byMin = J.entries.filter(e => per.has(e.id)).sort((x, y) => per.get(y.id) - per.get(x.id));
   const total = [...per.values()].reduce((x, y) => x + y, 0), topE = byMin[0];
@@ -1004,7 +1006,7 @@ function recapView() {
     <div class="hk">${icon(ic, "sm")}${label}</div><div class="hv ${nm ? "nm" : ""}">${val}</div><div class="hs">${sub}</div></div>`;
   const hero = `<div class="hero-grid">
     ${hc("clock", "Hours played", hours(total) + " h", `${per.size} game${per.size === 1 ? "" : "s"}`)}
-    ${hc("trophy", "Games completed", done.length, done.length ? esc(done.slice(0, 2).map(e => e.name).join(", ")) : "&nbsp;")}
+    ${hc("trophy", "Games completed", done.length, { month: "This month", year: "This year", all: "All time" }[ui.jper] || "In this range")}
     ${hc("crown", "Top game", topE ? esc(topE.name) : "–", topE ? hours(per.get(topE.id)) + " h" : "&nbsp;", coverOf(topE), true)}
     ${hc("timer", "Longest session", longest ? dur(longest.minutes) : "–", longest ? esc(longE?.name || longest.game) : "&nbsp;", coverOf(longE))}
     ${hc("tag", "Most-used tag", topTag ? esc(tagLabel(topTag[0])) : "–", topTag ? `${topTag[1]} game${topTag[1] === 1 ? "" : "s"}` : "&nbsp;", null, true)}
