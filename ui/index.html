@@ -15,6 +15,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
     --accent2: #8ee05a; --hover: #1a1f27; --sel: #222935; --flash: #1f3320; --scroll: #2a303b; --desc: #cfd3da; --tip: #0a0c10;
     --play-text: #06210f; --play-off: #2a303b; --running-bg: #1d3a2a; --fav-line: #3d6b2a; --fav-bg: #16241a;
     --glow-rgb: 142,224,90; --fade-rgb: 13,15,19; --bar: #8ee05a; --bar-old: #4f8a37; --grid: #232832; --grid0: #3a404c;
+    --st-done: #8ee05a; --st-played: #4aa3df; --st-playing: #f2c94c; --st-hold: #8b919d; --st-dropped: #ff8a8a; --st-other: #3a404c;
     --muted: #8b919d; --accent: #8ee05a; --play: #8ee05a; --play-h: #a6ec78; --live: #8ee05a; --fav: #8ee05a;
   }
   /* Theme "Halloween": Goblin Green #87ba41, Witch's Brew Purple #AC87CD, Pumpkin Spice #FF7F42,
@@ -25,6 +26,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
     --accent2: #ac87cd; --hover: #1f1529; --sel: #34213f; --flash: #4a2d5a; --scroll: #3b2a49; --desc: #f2dcbf; --tip: #08050b;
     --play-text: #11200a; --play-off: #2e2238; --running-bg: #1f2c12; --fav-line: #7a3d1f; --fav-bg: #2a150c;
     --glow-rgb: 135,186,65; --fade-rgb: 11,7,16; --bar: #87ba41; --bar-old: #5a7d2b; --grid: #2a1d35; --grid0: #4a3858;
+    --st-done: #87ba41; --st-played: #ac87cd; --st-playing: #ff7f42; --st-hold: #8a7a96; --st-dropped: #ff8a8a; --st-other: #4a3858;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -59,6 +61,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
     --accent2: #c3a0b2; --hover: #172c38; --sel: #3a2a3c; --flash: #4b3348; --scroll: #2c4552; --desc: #e2d4cd; --tip: #071015;
     --play-text: #2a1406; --play-off: #23394a; --running-bg: #3a2614; --fav-line: #6b4c5c; --fav-bg: #2a1d27;
     --glow-rgb: 222,142,74; --fade-rgb: 11,22,28; --bar: #de8e4a; --bar-old: #8f5d34; --grid: #22394a; --grid0: #3c5868;
+    --st-done: #de8e4a; --st-played: #4fb3a9; --st-playing: #e8d27a; --st-hold: #8a9aa6; --st-dropped: #ff8a8a; --st-other: #3c5868;
   }
   .spin { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -358,9 +361,9 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   svg text.tl-tt { fill: var(--accent2); font-weight: 600; }
   svg text.tl-r { fill: var(--text); pointer-events: none; }
   .tl-span { stroke-width: 2; opacity: .35; stroke-linecap: round; }
-  .st-done { fill: var(--accent); stroke: var(--accent); } .st-played { fill: var(--bar-old); stroke: var(--bar-old); }
-  .st-playing { fill: var(--accent2); stroke: var(--accent2); } .st-hold { fill: var(--muted); stroke: var(--muted); }
-  .st-drop { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; } .st-other { fill: var(--grid0); stroke: var(--grid0); }
+  .st-done { fill: var(--st-done); stroke: var(--st-done); } .st-played { fill: var(--st-played); stroke: var(--st-played); }
+  .st-playing { fill: var(--st-playing); stroke: var(--st-playing); } .st-hold { fill: var(--st-hold); stroke: var(--st-hold); }
+  .st-drop { fill: var(--panel); stroke: var(--st-dropped); stroke-width: 1.5; } .st-other { fill: var(--st-other); stroke: var(--st-other); }
   .tl-seg { pointer-events: none; }
   .tl-tr { color: var(--text); pointer-events: none; }
   .tl-leg { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; color: var(--muted); font-size: 12px; }
@@ -791,7 +794,7 @@ function render() {
   else { ui.view = "grid"; html = gridPage(games); }
   if (html !== null) { $("view").innerHTML = html; $("main").scrollTop = keep; }
   const tls = document.querySelector(".tl-scroll");
-  if (tls) { tls.scrollLeft = keepX ?? (ui.tz === "all" ? tls.scrollWidth : 0); tlFresh = false; }
+  if (tls) { tls.scrollLeft = keepX ?? (tls.dataset.end ? tls.scrollWidth : 0); tlFresh = false; }
   if (ui.view === "journal") renderJRows();
 }
 
@@ -1056,13 +1059,14 @@ function timelineView() {
   const undated = all.filter(r => !r.a);
   const [r0, r1] = tlRange(dated), span = r1 - r0, now = new Date();
   const rows = dated.filter(r => r.b >= r0 && r.a < r1);
-  let W, ticks = [];
+  let W, ticks = [], scrolls = false;
   if (ui.tz === "month") {
     const n = new Date(ui.tyear, ui.tmonth + 1, 0).getDate(); W = n * 26;
     for (let d = 1; d <= n; d++) ticks.push({ t: new Date(ui.tyear, ui.tmonth, d), label: String(d), maj: new Date(ui.tyear, ui.tmonth, d).getDay() === 1 });
   } else {
     const n = (r1.getFullYear() - r0.getFullYear()) * 12 + r1.getMonth() - r0.getMonth();
-    const mw = ui.tz === "year" ? 56 : Math.max(12, Math.min(64, 720 / n)); W = Math.round(n * mw);
+    const avail = Math.max(300, $("view").clientWidth - 80 - 42 - 176);   // page, card and label column
+    const mw = Math.max(ui.tz === "year" ? 28 : 10, avail / n); W = Math.floor(n * mw); scrolls = W > avail;
     for (let i = 0; i < n; i++) {
       const t = new Date(r0.getFullYear(), r0.getMonth() + i, 1), jan = t.getMonth() === 0;
       ticks.push({ t, maj: jan, label: ui.tz === "all" ? (jan ? String(t.getFullYear()) : mw >= 34 ? MONTHS[t.getMonth()] : "") : MONTHS[t.getMonth()] });
@@ -1088,7 +1092,7 @@ function timelineView() {
     let tx = end + 6;
     if (done && lastEnd < r1) { g += `<svg class="i tl-tr" x="${end + 4}" y="${y - 7}" width="14" height="14" viewBox="0 0 24 24">${ICONS.trophy}</svg>`; tx = end + 24; }
     if (e.rating != null) {
-      const fits = tx + 40 <= W;
+      const fits = tx + 40 <= W || start < 48;   // left of the bar only if there is room
       g += `<text class="tl-r" x="${fits ? tx : start - 6}" y="${y + 4}" text-anchor="${fits ? "start" : "end"}">♥ ${e.rating}</text>`;
     }
     const f = r.segs.length ? r.segs[0].a : r.dot, l = r.segs.at(-1)?.full ? new Date(lastEnd - 864e5) : lastEnd;
@@ -1109,7 +1113,7 @@ function timelineView() {
   const leg = [["st-done", "Completed / Beaten"], ["st-played", "Played"], ["st-playing", "Playing"], ["st-hold", "On hold"], ["st-drop", "Dropped"], ["st-other", "Other"]];
   return `<div class="jy-bar"><div class="chips">${zoom.map(([k, t]) => `<button class="chip ${ui.tz === k ? "on" : ""}" data-tz="${k}">${t}</button>`).join("")}</div>${nav}</div>
     <div class="card">${rows.length ? `<div class="tl"><div class="tl-labels">${rows.map(label).join("")}</div>
-      <div class="tl-scroll">${g}</div></div>`
+      <div class="tl-scroll" data-end="${scrolls && ui.tz !== "month" ? 1 : ""}">${g}</div></div>`
       : `<p class="muted" style="margin:0">No games played in this ${ui.tz === "month" ? "month" : "year"}.</p>`}
       <div class="tl-leg">${leg.map(([c, t]) => `<span><svg viewBox="0 0 12 12"><rect class="${c}" x="1" y="1" width="10" height="10" rx="3"/></svg>${t}${c === "st-done" ? icon("trophy", "sm") : ""}</span>`).join("")}</div>
       ${undated.length ? `<div class="nodates"><span>No dates:</span>${undated.map(r => `<button class="chip" data-j="${esc(r.e.id)}">${esc(r.e.name)}</button>`).join("")}</div>` : ""}</div>`;
