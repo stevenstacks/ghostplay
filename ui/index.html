@@ -488,8 +488,8 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .jrow .h .pf { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 6px; white-space: nowrap; }
   .jrow .n .i { margin-left: 6px; color: var(--muted); }
   .jrow .n .dot { display: inline-block; margin-left: 8px; vertical-align: 1px; }
-  .jr { flex: none; width: 64px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
-  .jr.none { color: var(--muted); font-weight: 400; }
+  .jr { flex: none; width: 64px; display: flex; justify-content: center; }
+  .jr .rbig.unset { opacity: .3; }
   .jm { flex: none; width: 88px; text-align: right; font-size: 12.5px; color: var(--muted); }
   .jm b { display: block; font-weight: 400; font-size: 14px; color: var(--text); }
   .thumb.ph { background: var(--sel); color: var(--muted); }
@@ -1398,14 +1398,15 @@ function gamesView() {
     <div id="jMiss"></div><div id="jRows"></div>`;
 }
 function jRow(e) {
+  const last = e.lastPlayed || (e.game && findGame(e.game)?.lastPlayed);   // Steam knows play outside GhostPlay
   const tags = (e.tags || []).map(k => `<span class="tag">${esc(tagLabel(k))}</span>`).join("");
   const pf = e.platforms?.length ? `<span class="pf">${e.platforms.map(esc).join(" · ")}</span>` : "";
   return `<div class="item jrow" data-j="${esc(e.id)}">
     ${jart(e, "thumb")}
     <div class="t"><div class="n">${esc(e.name)}${e.game && findGame(e.game)?.steam ? " " + steamMark("Steam game: hours come from Steam") : ""}${e.status ? ` <span title="${esc(e.status)}">${statusIcon(e.status)}</span>` : ""}${e.needsReview ? `<span class="dot" title="Needs a review"></span>` : ""}</div>
       ${pf || tags ? `<div class="h">${pf}${tags}</div>` : ""}</div>
-    <div class="jr ${e.rating == null ? "none" : ""}">${e.rating == null ? "–" : "♥ " + e.rating}</div>
-    <div class="jm"><b>${e.minutes ? hours(e.minutes) + " h" : "–"}</b>${e.lastPlayed ? esc(lastTxt(e.lastPlayed)) : "No play date"}</div>
+    <div class="jr" title="${e.rating == null ? "Not rated" : "Rating " + e.rating + " of 10"}"><span class="rbig ${e.rating == null ? "unset" : ""}">${icon("heart")}<span class="rfill">${icon("heart", "filled")}</span><b>${e.rating ?? ""}</b></span></div>
+    <div class="jm"><b>${e.minutes ? hours(e.minutes) + " h" : "–"}</b>${last ? esc(lastTxt(last)) : "No play date"}</div>
   </div>`;
 }
 // Played library games with no entry: a quiet hint, never added on their own.
