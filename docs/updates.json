@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.5.2",
+    "date": "2026-12-20",
+    "title": "Cleaner uninstall",
+    "items": [
+      "Uninstall now runs the game's own uninstaller when the game folder has one. It also removes the game's shortcuts and its entry in Windows Apps.",
+      "Files the uninstaller leaves behind go to the Recycle Bin. If the uninstaller fails, GhostPlay removes nothing else.",
+      "The Uninstall button shows that it is working."
+    ]
+  },
+  {
     "version": "0.5.1",
     "date": "2026-12-20",
     "title": "Cleaner Recap",
