@@ -35,7 +35,6 @@ pub struct JEntry {
     pub start: Option<String>,
     pub end: Option<String>,
     pub hours_before: Option<f64>,
-    pub came_from: Option<String>,
     pub note_minutes: Option<f64>,
     pub needs_review: bool,
     /// File name under covers/. Only the app sets it, never the window.
