@@ -38,6 +38,10 @@ pub struct JEntry {
     pub came_from: Option<String>,
     pub note_minutes: Option<f64>,
     pub needs_review: bool,
+    /// File name under covers/. Only the app sets it, never the window.
+    pub cover: Option<String>,
+    /// A search found nothing, so do not search again until the name changes.
+    pub cover_tried: bool,
     pub created: String,
     pub updated: String,
     #[serde(flatten)]
@@ -139,7 +143,7 @@ pub fn save_entry(j: &mut Journal, user: &mut UserData, body: &Value, now: &str)
     };
     let m = merged.as_object_mut().unwrap();
     for (k, v) in obj {
-        if !["id", "created", "updated", "minutes", "firstPlayed", "lastPlayed", "newTags", "status"].contains(&k.as_str()) {
+        if !["id", "created", "updated", "minutes", "firstPlayed", "lastPlayed", "newTags", "status", "cover", "coverTried"].contains(&k.as_str()) {
             m.insert(k.clone(), v.clone());
         }
     }
@@ -204,6 +208,13 @@ pub fn save_entry(j: &mut Journal, user: &mut UserData, body: &Value, now: &str)
             e.status = None;
         }
     }
+    // A new name can mean another game. A picked poster stays.
+    if let Some(c) = &cur {
+        if c.name != e.name && !e.cover.as_deref().is_some_and(is_own_file) {
+            e.cover = None;
+            e.cover_tried = false;
+        }
+    }
     e.updated = now.to_string();
     if let Some(s) = status_change {
         set_entry_status(&mut e, user, s);
@@ -214,6 +225,42 @@ pub fn save_entry(j: &mut Journal, user: &mut UserData, body: &Value, now: &str)
         None => j.entries.push(e),
     }
     Ok(id)
+}
+
+/// Files made by this feature start with "journal-". Library covers never do.
+pub fn is_own_file(file: &str) -> bool {
+    file.starts_with("journal-")
+}
+
+/// Only an unlinked entry without a cover, and no failed search, gets a search.
+pub fn wants_cover(e: &JEntry) -> bool {
+    e.game.is_none() && e.cover.is_none() && !e.cover_tried && !e.name.trim().is_empty()
+}
+
+/// Poster for a game that is not in the library: Steam first, then Wikipedia.
+/// Returns a file name under covers/. Both sources only match close names.
+pub fn fetch_cover(dir: &Path, cfg: &Config, name: &str) -> Option<String> {
+    let covers = dir.join("covers");
+    let _ = std::fs::create_dir_all(&covers);
+    if let Some(id) = crate::steam::find_app_id(name, None, cfg) {
+        if crate::steam::get_cover(&id, &covers) {
+            return Some(format!("{id}.jpg"));
+        }
+    }
+    let r = crate::wiki::lookup(dir, name)?;
+    r.cover.map(|c| c.trim_start_matches("covers/").to_string())
+}
+
+/// Delete the poster files of one entry. Other files in covers/ stay.
+pub fn remove_own_files(covers: &Path, id: &str) {
+    let Ok(rd) = std::fs::read_dir(covers) else { return };
+    let (a, b) = (format!("journal-{id}-"), format!("journal-{id}."));
+    for f in rd.flatten() {
+        let name = f.file_name().to_string_lossy().to_string();
+        if id.starts_with("j_") && (name.starts_with(&a) || name.starts_with(&b)) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
 }
 
 pub fn delete_entry(j: &mut Journal, id: &str) -> Result<(), String> {
@@ -459,5 +506,64 @@ mod tests {
         save(&path, &j).unwrap();
         assert_eq!(linked_games(&path), HashSet::from(["A".to_string()]));
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn cover_round_trip_and_server_owned() {
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        let a = put(&mut j, &mut u, json!({ "name": "Bully", "cover": "evil.jpg", "coverTried": true }));
+        // The window cannot set the cover.
+        assert_eq!(j.entries[0].cover, None);
+        assert!(!j.entries[0].cover_tried);
+        j.entries[0].cover = Some("123.jpg".into());
+        let text = serde_json::to_string(&j).unwrap();
+        let back: Journal = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.entries[0].cover.as_deref(), Some("123.jpg"));
+        let v = entry_json(&back.entries[0], &u, &[], &HashMap::new());
+        assert_eq!(v["cover"], "123.jpg");
+        // A save without a name change keeps it.
+        put(&mut j, &mut u, json!({ "id": a, "name": "Bully", "review": "x" }));
+        assert_eq!(j.entries[0].cover.as_deref(), Some("123.jpg"));
+        // A new name drops a fetched cover and allows a new search.
+        j.entries[0].cover_tried = true;
+        put(&mut j, &mut u, json!({ "id": a, "name": "Bully 2" }));
+        assert_eq!(j.entries[0].cover, None);
+        assert!(!j.entries[0].cover_tried);
+        // A picked poster stays.
+        j.entries[0].cover = Some(format!("journal-{a}-custom-1.png"));
+        put(&mut j, &mut u, json!({ "id": a, "name": "Bully 3" }));
+        assert!(j.entries[0].cover.is_some());
+    }
+
+    #[test]
+    fn search_only_when_needed() {
+        let mut e = JEntry { name: "Bully".into(), ..Default::default() };
+        assert!(wants_cover(&e));
+        e.cover_tried = true;
+        assert!(!wants_cover(&e));
+        e.cover_tried = false;
+        e.cover = Some("1.jpg".into());
+        assert!(!wants_cover(&e));
+        e.cover = None;
+        e.game = Some("Bully".into());
+        assert!(!wants_cover(&e));
+    }
+
+    #[test]
+    fn delete_removes_only_own_files() {
+        let dir = std::env::temp_dir().join(format!("gp-cov-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["journal-j_aaa-custom-1.jpg", "journal-j_aaa.png", "journal-j_aaab-custom-1.jpg", "12345.jpg", "wiki-Q1.jpg", "custom-x_cover-1.jpg"] {
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        remove_own_files(&dir, "j_aaa");
+        let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name().to_string_lossy().to_string()).collect();
+        left.sort();
+        assert_eq!(left, ["12345.jpg", "custom-x_cover-1.jpg", "journal-j_aaab-custom-1.jpg", "wiki-Q1.jpg"]);
+        remove_own_files(&dir, "");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
