@@ -524,7 +524,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .pg-head .sub { margin: 0; font-size: 12px; }
   .modal.pg .fld { margin-bottom: 18px; }
   #tagList .frow2 + .frow2 { border-top: 1px solid var(--line); }
-  .tgs { max-height: 300px; overflow-y: auto; }
+  .tgs { max-height: 300px; overflow-y: auto; padding-right: 12px; }
   .trow .tnm { overflow-wrap: anywhere; }
   .trow .in { padding: 6px 10px; }
   .ghost.sm { height: 36px; padding-top: 0; padding-bottom: 0; font-size: 13px; }
@@ -1661,14 +1661,20 @@ $("view").addEventListener("click", e => {
     const ft = row.querySelector(".ft");
     ft.innerHTML = `<input class="in" value="${esc(label)}" aria-label="New name" spellcheck="false">`;
     const inp = ft.firstElementChild; inp.focus(); inp.select();
-    inp.addEventListener("keydown", ev => {
-      if (ev.key === "Escape") { ev.stopPropagation(); $("tagList").innerHTML = tagListHtml(); }
-      if (ev.key !== "Enter") return;
+    // Enter or a click elsewhere saves; Escape cancels.
+    let done = false;
+    const commit = () => {
+      if (done) return; done = true;
       const v = inp.value.trim(), k = normKey(v);
       if (!k || v === label) { $("tagList").innerHTML = tagListHtml(); return; }
-      if (k !== key && J.tags.some(t => t.key === k)) return toast("That tag exists. Use Merge.");
+      if (k !== key && J.tags.some(t => t.key === k)) { toast("That tag exists. Use Merge."); $("tagList").innerHTML = tagListHtml(); return; }
       tagOp({ op: "rename", key, label: v }, "Tag renamed.");
+    };
+    inp.addEventListener("keydown", ev => {
+      if (ev.key === "Escape") { ev.stopPropagation(); done = true; $("tagList").innerHTML = tagListHtml(); }
+      if (ev.key === "Enter") commit();
     });
+    inp.addEventListener("blur", commit);
   }
   if (e.target.closest("[data-tdel]")) confirmBox("Delete this tag?", `<p class="game">${esc(label)}</p><ul><li>GhostPlay removes it from ${n} game${n === 1 ? "" : "s"}.</li></ul>`,
     "Delete", () => tagOp({ op: "delete", key }, "Tag deleted."));
