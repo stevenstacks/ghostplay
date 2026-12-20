@@ -1129,7 +1129,7 @@ function timelineView() {
   const all = tlRows(), dated = all.filter(r => r.a).sort((x, y) => x.a - y.a || x.e.name.localeCompare(y.e.name));
   const undated = all.filter(r => !r.a);
   const [r0, r1] = tlRange(dated), span = r1 - r0, now = new Date();
-  const rows = dated.filter(r => r.b >= r0 && r.a < r1);
+  const rows = dated.filter(r => (r.segs.length ? r.b > r0 : r.b >= r0) && r.a < r1);   // a bar that ends at midnight of day 1 belongs to the month before
   let W, ticks = [], scrolls = false;
   if (ui.tz === "week") {
     W = tlAvail();
@@ -1159,7 +1159,7 @@ function timelineView() {
   rows.forEach((r, i) => {
     const e = r.e, cls = stClass(e.status), y = cy(i), done = DONE.includes(e.status);
     g += `<line class="tl-gl" x1="0" x2="${W}" y1="${TL_HEAD + (i + 1) * TL_ROW}" y2="${TL_HEAD + (i + 1) * TL_ROW}"/>`;
-    const vis = r.segs.filter(s => s.b >= r0 && s.a < r1);
+    const vis = r.segs.filter(s => s.b > r0 && s.a < r1);
     // One even bar from first to last play: session gaps add noise.
     let end = 0, start = W;
     if (vis.length) {
