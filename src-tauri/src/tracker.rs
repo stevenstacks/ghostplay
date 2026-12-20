@@ -104,6 +104,7 @@ fn migrate_statuses(u: &mut UserData) {
         match e.status.as_deref() {
             Some("Not played") => e.status = Some("Backlog".into()),
             Some("Abandoned") => e.status = Some("Dropped".into()),
+            Some("Beaten") => e.status = Some("Completed".into()),
             _ => {}
         }
     }
@@ -790,7 +791,7 @@ mod tests {
         migrate_statuses(&mut u);
         assert_eq!(u["A"].status.as_deref(), Some("Dropped"));
         assert_eq!(u["B"].status.as_deref(), Some("Backlog"));
-        assert_eq!(u["C"].status.as_deref(), Some("Beaten"));
+        assert_eq!(u["C"].status.as_deref(), Some("Completed"));
     }
 
     #[test]

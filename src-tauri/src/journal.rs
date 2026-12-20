@@ -56,7 +56,14 @@ pub struct Journal {
 }
 
 pub fn load(path: &Path) -> Journal {
-    read_json(path).unwrap_or_default()
+    let mut j: Journal = read_json(path).unwrap_or_default();
+    // Beaten merged into Completed.
+    for e in &mut j.entries {
+        if e.status.as_deref() == Some("Beaten") {
+            e.status = Some("Completed".into());
+        }
+    }
+    j
 }
 
 pub fn save(path: &Path, j: &Journal) -> Result<(), String> {
@@ -510,10 +517,10 @@ mod tests {
     fn unlink_keeps_status_and_link_clash_fails() {
         let mut j = Journal::default();
         let mut u = UserData::new();
-        let a = put(&mut j, &mut u, json!({ "name": "A", "game": "A", "status": "Beaten" }));
+        let a = put(&mut j, &mut u, json!({ "name": "A", "game": "A", "status": "Played" }));
         put(&mut j, &mut u, json!({ "id": a, "game": null }));
         assert_eq!(j.entries[0].game, None);
-        assert_eq!(j.entries[0].status.as_deref(), Some("Beaten"));
+        assert_eq!(j.entries[0].status.as_deref(), Some("Played"));
         let x = put(&mut j, &mut u, json!({ "name": "X" }));
         put(&mut j, &mut u, json!({ "name": "Y", "game": "Y" }));
         let r = save_entry(&mut j, &mut u, &json!({ "id": x, "game": "Y" }), NOW);

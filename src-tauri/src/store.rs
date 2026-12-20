@@ -18,7 +18,7 @@ use std::io::Write;
 use std::path::Path;
 
 pub const TIME_FMT: &str = "%Y-%m-%dT%H:%M:%S";
-pub const STATUSES: [&str; 8] = ["Backlog", "Plan to play", "Playing", "On hold", "Played", "Beaten", "Completed", "Dropped"];
+pub const STATUSES: [&str; 7] = ["Backlog", "Plan to play", "Playing", "On hold", "Played", "Completed", "Dropped"];
 /// Sessions shorter than this are check-ins (a quick look at the game).
 pub const CHECKIN_MINUTES: f64 = 15.0;
 pub const DEFAULT_IGNORE: &str = "unins|setup|redist|crash|report|launcher_helper|dxweb|vc_redist|QuickSFV";
