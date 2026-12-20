@@ -342,8 +342,8 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hist .hcol i.zero { background: var(--grid); }
   .hist .hcol:hover i { filter: brightness(1.15); }
   .tl { display: flex; align-items: flex-start; }
-  .tl-labels { flex: none; width: 176px; padding-top: 36px; }
-  .tl-l { height: 34px; display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
+  .tl-labels { flex: none; width: 140px; padding-top: 36px; padding-right: 8px; }
+  .tl-l { height: 40px; display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
   .tl-l:hover .tl-n { color: var(--accent2); }
   .tl-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
   .tlc { flex: none; position: relative; width: 20px; height: 28px; border-radius: 4px; overflow: hidden; display: grid; place-items: center; font-size: 9px; font-weight: 700; color: var(--bg); }
@@ -351,7 +351,20 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .tlc.ph { background: var(--sel); color: var(--muted); }
   .tlc .i, .chcover .i { width: 14px; height: 14px; }
   .i.tl-tr { width: 14px; height: 14px; }
-  .tl-scroll { flex: 1; min-width: 0; overflow-x: auto; }
+  .tl-wrap { position: relative; flex: 1; min-width: 0; }
+  .tl-scroll { overflow-x: auto; padding-bottom: 6px; }
+  .tl-scroll::-webkit-scrollbar { height: 10px; }
+  .tl-scroll::-webkit-scrollbar-track { background: var(--panel2); border-radius: 10px; }
+  .tl-scroll::-webkit-scrollbar-thumb { background: var(--muted); }
+  .tl-go { position: absolute; top: 50%; z-index: 2; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 50%; display: none; place-items: center;
+           background: var(--panel); border: 1px solid var(--line); color: var(--text); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  .tl-go:hover { border-color: var(--accent); color: var(--accent); }
+  .tl-go.l { left: 6px; } .tl-go.r { right: 6px; }
+  .tl-wrap.left .tl-go.l, .tl-wrap.right .tl-go.r { display: grid; }
+  .tl-wrap::before, .tl-wrap::after { content: ""; position: absolute; top: 0; bottom: 0; width: 26px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  .tl-wrap::before { left: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 13%, transparent), transparent); }
+  .tl-wrap::after { right: 0; background: linear-gradient(270deg, color-mix(in srgb, var(--accent) 13%, transparent), transparent); }
+  .tl-wrap.left::before, .tl-wrap.right::after { opacity: 1; }
   .tl-scroll svg { display: block; }
   .tl-gl { stroke: var(--grid); stroke-width: 1; }
   .tl-gl.maj { stroke: var(--grid0); }
@@ -615,6 +628,8 @@ const ICONS = {
   // Steam logo from Simple Icons (CC0). Use with the "mark" class.
   "steam": '<path d="M11.979 0C5.678 0 .511 4.86.022 11.037l6.432 2.658c.545-.371 1.203-.59 1.912-.59.063 0 .125.004.188.006l2.861-4.142V8.91c0-2.495 2.028-4.524 4.524-4.524 2.494 0 4.524 2.031 4.524 4.527s-2.03 4.525-4.524 4.525h-.105l-4.076 2.911c0 .052.004.105.004.159 0 1.875-1.515 3.396-3.39 3.396-1.635 0-3.016-1.173-3.331-2.727L.436 15.27C1.862 20.307 6.486 24 11.979 24c6.627 0 11.999-5.373 11.999-12S18.605 0 11.979 0zM7.54 18.21l-1.473-.61c.262.543.714.999 1.314 1.25 1.297.539 2.793-.076 3.332-1.375.263-.63.264-1.319.005-1.949s-.75-1.121-1.377-1.383c-.624-.26-1.29-.249-1.878-.03l1.523.63c.956.4 1.409 1.5 1.009 2.455-.397.957-1.497 1.41-2.454 1.012H7.54zm11.415-9.303c0-1.662-1.353-3.015-3.015-3.015-1.665 0-3.015 1.353-3.015 3.015 0 1.665 1.35 3.015 3.015 3.015 1.663 0 3.015-1.35 3.015-3.015zm-5.273-.005c0-1.252 1.013-2.266 2.265-2.266 1.249 0 2.266 1.014 2.266 2.266 0 1.251-1.017 2.265-2.266 2.265-1.253 0-2.265-1.014-2.265-2.265z"/>',
   "layout-grid": '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+  "chevron-right": '<path d="m9 18 6-6-6-6"/>',
   "chart-column": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   "route": '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   "clock": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -794,7 +809,9 @@ function render() {
   else { ui.view = "grid"; html = gridPage(games); }
   if (html !== null) { $("view").innerHTML = html; $("main").scrollTop = keep; }
   const tls = document.querySelector(".tl-scroll");
-  if (tls) { tls.scrollLeft = keepX ?? (tls.dataset.end ? tls.scrollWidth : 0); tlFresh = false; }
+  // Open with today near the right edge, else at the end.
+  const tlStart = s => s.dataset.now ? +s.dataset.now - s.clientWidth * .8 : s.dataset.end ? s.scrollWidth : 0;
+  if (tls) { tls.scrollLeft = keepX ?? tlStart(tls); tlFresh = false; tlShade(tls); tls.onscroll = () => tlShade(tls); }
   if (ui.view === "journal") renderJRows();
 }
 
@@ -891,7 +908,7 @@ function detail(g) {
 // ---------- journey ----------
 function weekStart(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
 ui.jy ??= "recap"; ui.jper ??= "year"; ui.tz ??= "year";
-ui.tyear ??= new Date().getFullYear(); ui.tmonth ??= new Date().getMonth();
+ui.tyear ??= new Date().getFullYear(); ui.tmonth ??= new Date().getMonth(); ui.tweek ??= +weekStart(new Date());
 const DONE = ["Completed", "Beaten"];
 // Local date from "YYYY-MM-DD" or "YYYY-MM-DD HH:MM:SS". Plain Date() would read a bare date as UTC.
 const pd = s => {
@@ -1022,7 +1039,10 @@ function beyondCard(all, inR) {
 }
 
 // ----- Timeline -----
-const TL_ROW = 34, TL_HEAD = 36;
+const TL_ROW = 40, TL_HEAD = 36;
+// Visible columns for small, medium and XL charts; the rest scrolls.
+const TL_SHOW = { year: [3, 6, 12], all: [12, 24, 48], month: [10, 15, 31], week: [7, 7, 7] }, TL_LABELS = 140;
+const tlCols = (avail, n) => Math.min(n, TL_SHOW[ui.tz][avail < 500 ? 0 : avail < 900 ? 1 : 2]);
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString(undefined, { month: "short" }));
 function tlRows() {
   const now = new Date();
@@ -1049,9 +1069,12 @@ function tlRows() {
 function tlRange(rows) {
   if (ui.tz === "year") return [new Date(ui.tyear, 0, 1), new Date(ui.tyear + 1, 0, 1)];
   if (ui.tz === "month") return [new Date(ui.tyear, ui.tmonth, 1), new Date(ui.tyear, ui.tmonth + 1, 1)];
+  if (ui.tz === "week") { const a = new Date(ui.tweek), b = new Date(a); b.setDate(b.getDate() + 7); return [a, b]; }
   const dated = rows.filter(r => r.a), lo = new Date(Math.min(...dated.map(r => r.a), Date.now())), hi = new Date(Math.max(...dated.map(r => r.b), Date.now()));
   return [new Date(lo.getFullYear(), lo.getMonth() - 1, 1), new Date(hi.getFullYear(), hi.getMonth() + 1, 1)];   // one month of air, so a dot at the edge shows
 }
+const WDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+function tlAvail() { return Math.max(240, $("view").clientWidth - 80 - 42 - TL_LABELS); }   // page and card padding
 function timelineView() {
   if (!J.entries.length) return `<div class="card"><div class="empty" style="height:auto;padding:24px">${icon("ghost", "lg")}
     <p>No games in your journal yet.</p><p class="muted">Add a game in the Journal tab to see it here.</p></div></div>`;
@@ -1060,13 +1083,16 @@ function timelineView() {
   const [r0, r1] = tlRange(dated), span = r1 - r0, now = new Date();
   const rows = dated.filter(r => r.b >= r0 && r.a < r1);
   let W, ticks = [], scrolls = false;
-  if (ui.tz === "month") {
-    const n = new Date(ui.tyear, ui.tmonth + 1, 0).getDate(); W = n * 26;
+  if (ui.tz === "week") {
+    W = tlAvail();
+    for (let i = 0; i < 7; i++) { const d = new Date(r0); d.setDate(d.getDate() + i); ticks.push({ t: d, label: `${WDAYS[i]} ${d.getDate()}`, maj: i === 0 }); }
+  } else if (ui.tz === "month") {
+    const n = new Date(ui.tyear, ui.tmonth + 1, 0).getDate(), avail = tlAvail();
+    W = Math.floor(n * avail / tlCols(avail, n)); scrolls = W > avail + 1;
     for (let d = 1; d <= n; d++) ticks.push({ t: new Date(ui.tyear, ui.tmonth, d), label: String(d), maj: new Date(ui.tyear, ui.tmonth, d).getDay() === 1 });
   } else {
     const n = (r1.getFullYear() - r0.getFullYear()) * 12 + r1.getMonth() - r0.getMonth();
-    const avail = Math.max(300, $("view").clientWidth - 80 - 42 - 176);   // page, card and label column
-    const mw = Math.max(ui.tz === "year" ? 28 : 10, avail / n); W = Math.floor(n * mw); scrolls = W > avail;
+    const avail = tlAvail(), mw = avail / tlCols(avail, n); W = Math.floor(n * mw); scrolls = W > avail + 1;
     for (let i = 0; i < n; i++) {
       const t = new Date(r0.getFullYear(), r0.getMonth() + i, 1), jan = t.getMonth() === 0;
       ticks.push({ t, maj: jan, label: ui.tz === "all" ? (jan ? String(t.getFullYear()) : mw >= 34 ? MONTHS[t.getMonth()] : "") : MONTHS[t.getMonth()] });
@@ -1106,15 +1132,19 @@ function timelineView() {
   g += "</svg>";
   const label = r => { const e = r.e, gm = e.game ? findGame(e.game) : null;
     return `<div class="tl-l" data-j="${esc(e.id)}" title="${esc(e.name)}">${gm?.cover ? art(gm, "tlc") : `<div class="tlc ph">${icon("ghost")}</div>`}<span class="tl-n">${esc(e.name)}</span></div>`; };
-  const zoom = [["year", "Year"], ["all", "All time"], ["month", "Month"]];
+  const zoom = [["week", "Week"], ["month", "Month"], ["year", "Year"], ["all", "All time"]];
+  const wEnd = new Date(ui.tweek + 6 * 864e5), wk = new Date(ui.tweek);
+  const navTxt = ui.tz === "year" ? ui.tyear : ui.tz === "month" ? MONTHS[ui.tmonth] + " " + ui.tyear
+    : `${MONTHS[wk.getMonth()]} ${wk.getDate()} – ${wEnd.getMonth() === wk.getMonth() ? "" : MONTHS[wEnd.getMonth()] + " "}${wEnd.getDate()}`;
   const nav = ui.tz === "all" ? "" : `<div class="chips"><button class="chip sq" data-tnav="-1" aria-label="Previous">‹</button>
-    <span style="min-width:${ui.tz === "year" ? 40 : 76}px;text-align:center">${ui.tz === "year" ? ui.tyear : MONTHS[ui.tmonth] + " " + ui.tyear}</span>
+    <span style="min-width:${ui.tz === "year" ? 40 : 76}px;text-align:center">${navTxt}</span>
     <button class="chip sq" data-tnav="1" aria-label="Next">›</button></div>`;
   const leg = [["st-done", "Completed / Beaten"], ["st-played", "Played"], ["st-playing", "Playing"], ["st-hold", "On hold"], ["st-drop", "Dropped"], ["st-other", "Other"]];
   return `<div class="jy-bar"><div class="chips">${zoom.map(([k, t]) => `<button class="chip ${ui.tz === k ? "on" : ""}" data-tz="${k}">${t}</button>`).join("")}</div>${nav}</div>
     <div class="card">${rows.length ? `<div class="tl"><div class="tl-labels">${rows.map(label).join("")}</div>
-      <div class="tl-scroll" data-end="${scrolls && ui.tz !== "month" ? 1 : ""}">${g}</div></div>`
-      : `<p class="muted" style="margin:0">No games played in this ${ui.tz === "month" ? "month" : "year"}.</p>`}
+      <div class="tl-wrap"><button class="tl-go l" data-tgo="-1" aria-label="Scroll left">${icon("chevron-left", "sm")}</button>
+        <div class="tl-scroll" data-end="${scrolls ? 1 : ""}" data-now="${now >= r0 && now < r1 ? Math.round(x(now)) : ""}">${g}</div><button class="tl-go r" data-tgo="1" aria-label="Scroll right">${icon("chevron-right", "sm")}</button></div></div>`
+      : `<p class="muted" style="margin:0">No games played in this ${ui.tz === "all" ? "year" : ui.tz}.</p>`}
       <div class="tl-leg">${leg.map(([c, t]) => `<span><svg viewBox="0 0 12 12"><rect class="${c}" x="1" y="1" width="10" height="10" rx="3"/></svg>${t}${c === "st-done" ? icon("trophy", "sm") : ""}</span>`).join("")}</div>
       ${undated.length ? `<div class="nodates"><span>No dates:</span>${undated.map(r => `<button class="chip" data-j="${esc(r.e.id)}">${esc(r.e.name)}</button>`).join("")}</div>` : ""}</div>`;
 }
@@ -1149,6 +1179,8 @@ function chainsView() {
 }
 
 $("view").addEventListener("click", e => {
+  const go = e.target.closest("[data-tgo]");
+  if (go) { const s = go.parentElement.querySelector(".tl-scroll"); s.scrollBy({ left: +go.dataset.tgo * s.clientWidth * .8, behavior: "smooth" }); return; }
   const t = e.target.closest("[data-jy],[data-per],[data-tz],[data-tnav]"); if (!t) return;
   const d = t.dataset;
   if (d.jy) ui.jy = d.jy;
@@ -1160,6 +1192,7 @@ $("view").addEventListener("click", e => {
   if (d.tnav) {
     const n = +d.tnav;
     if (ui.tz === "year") ui.tyear += n;
+    else if (ui.tz === "week") { const w = new Date(ui.tweek); w.setDate(w.getDate() + 7 * n); ui.tweek = +w; }
     else { const m = new Date(ui.tyear, ui.tmonth + n, 1); ui.tyear = m.getFullYear(); ui.tmonth = m.getMonth(); }
   }
   tlFresh = true; saveUi(); render();
@@ -1168,6 +1201,16 @@ $("view").addEventListener("change", e => {
   const k = e.target.dataset?.jdate; if (!k) return;
   ui[k] = e.target.value; saveUi(); render();
 });
+function tlShade(s) {
+  const w = s.parentElement, max = s.scrollWidth - s.clientWidth;
+  w.classList.toggle("left", s.scrollLeft > 4); w.classList.toggle("right", s.scrollLeft < max - 4);
+}
+// Columns follow the page width (window or sidebar), so draw again.
+let tlTimer, tlW = 0;
+new ResizeObserver(([e]) => {
+  const w = Math.round(e.contentRect.width); if (w === tlW) return; tlW = w;
+  clearTimeout(tlTimer); tlTimer = setTimeout(() => { if (document.querySelector(".tl-scroll")) render(); }, 120);
+}).observe($("view"));
 let tlFresh = true;   // true: a new view starts at its own edge
 
 function weekChart(weeks) {
