@@ -490,6 +490,9 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .jrow .n .dot { display: inline-block; margin-left: 8px; vertical-align: 1px; }
   .jr { flex: none; width: 64px; display: flex; justify-content: center; }
   .jr .rbig.unset { opacity: .3; }
+  .rdrip .i { stroke-width: 1.5; }
+  .rdrip b { inset: 0 0 12px; }   /* the drips make the heart body sit high */
+  .rdrip b.sm { font-size: 12px; letter-spacing: -.3px; }
   .jm { flex: none; width: 88px; text-align: right; font-size: 12.5px; color: var(--muted); }
   .jm b { display: block; font-weight: 400; font-size: 14px; color: var(--text); }
   .thumb.ph { background: var(--sel); color: var(--muted); }
@@ -700,6 +703,7 @@ const ICONS = {
   "refresh-cw": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   "notebook-pen": '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>',
   "heart": '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+  "heart-drip": '<path d="M12 6C10.6 4 8.6 3 6.6 3 3.9 3 2 5.1 2 7.8c0 2.2 1.1 3.9 2.6 5.3C4.8 13.4 4.9 13.8 4.9 14.2V14.8a.7 .7 0 0 0 1.4 0V14.7C6.3 14.4 6.6 14.3 6.9 14.6L8 15.6C8.2 15.8 8.3 16 8.3 16.3V20.6a.9 .9 0 0 0 1.8 0V17.3C10.1 16.9 10.4 16.8 10.7 17.1L11.6 18C12.1 18.4 12.7 18.4 13.2 18L13.5 17.7C13.7 17.5 13.8 17.6 13.8 17.9V18.8a.6 .6 0 0 0 1.2 0V16.9C15 16.5 15.2 16.2 15.5 15.9L17.2 14.4C17.4 14.2 17.6 14.3 17.6 14.6V16.5a.7 .7 0 0 0 1.4 0V14.4C19 14.1 19.1 13.8 19.4 13.6 20.9 12.1 22 10.2 22 7.8 22 5.1 20.1 3 17.4 3c-2 0-4 1-5.4 3Z"/>',
   "infinity": '<path d="M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8"/>',
   "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
   "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
@@ -1405,7 +1409,7 @@ function jRow(e) {
     ${jart(e, "thumb")}
     <div class="t"><div class="n">${esc(e.name)}${e.game && findGame(e.game)?.steam ? " " + steamMark("Steam game: hours come from Steam") : ""}${e.status ? ` <span title="${esc(e.status)}">${statusIcon(e.status)}</span>` : ""}${e.needsReview ? `<span class="dot" title="Needs a review"></span>` : ""}</div>
       ${pf || tags ? `<div class="h">${pf}${tags}</div>` : ""}</div>
-    <div class="jr" title="${e.rating == null ? "Not rated" : "Rating " + e.rating + " of 10"}"><span class="rbig ${e.rating == null ? "unset" : ""}">${icon("heart")}<span class="rfill">${icon("heart", "filled")}</span><b>${e.rating ?? ""}</b></span></div>
+    <div class="jr" title="${e.rating == null ? "Not rated" : "Rating " + e.rating + " of 10"}"><span class="rbig rdrip ${e.rating == null ? "unset" : ""}">${icon("heart-drip")}<span class="rfill">${icon("heart-drip", "filled")}</span><b class="${String(e.rating ?? "").length > 2 ? "sm" : ""}">${e.rating ?? ""}</b></span></div>
     <div class="jm"><b>${e.minutes ? hours(e.minutes) + " h" : "–"}</b>${last ? esc(lastTxt(last)) : "No play date"}</div>
   </div>`;
 }
