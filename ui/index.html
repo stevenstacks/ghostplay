@@ -477,6 +477,11 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .steamline span:not(.src) { flex: 1; }
   .steamline .ghost.sm { height: 30px; padding: 0 12px; }
   #edSteam:empty { display: none; }
+  .dwrap { position: relative; display: block; }
+  .dwrap .dt { width: 100%; padding-right: 36px; }
+  .dwrap .i { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .dt::-webkit-calendar-picker-indicator { opacity: 0; cursor: pointer; }
+  .in::placeholder { color: var(--muted); opacity: .7; }
   .fnote { margin-top: -8px; font-size: 12px; color: var(--muted); }
   .jmiss { margin-bottom: 12px; border: 1px dashed var(--line); border-radius: 10px; padding: 6px; }
   .jmiss-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 6px; color: var(--muted); font-size: 13px; cursor: pointer; text-align: left; }
@@ -673,6 +678,7 @@ const ICONS = {
   "chevron-left": '<path d="m15 18-6-6 6-6"/>',
   "chevron-right": '<path d="m9 18 6-6-6-6"/>',
   "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+  "calendar": '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
   "chart-column": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   "route": '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   "clock": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -1599,6 +1605,9 @@ function posterHtml(e) {
   return `<button type="button" class="ghost sm" data-jx="art">Change</button>
     <button type="button" class="ghost sm" data-jx="artreset" ${e.cover ? "" : "disabled"}>Reset</button>${jart(e, "thumb")}`;
 }
+// Empty dates show a placeholder; the field becomes a date picker on focus.
+const dateIn = (id, f, v) => `<span class="dwrap"><input class="in dt" id="${id}" data-f="${f}" type="${v ? "date" : "text"}" placeholder="Not set" value="${esc(v || "")}"
+  onfocus="if(this.type!=='date'){this.type='date';try{this.showPicker()}catch{}}" onblur="if(!this.value)this.type='text'">${icon("calendar", "sm")}</span>`;
 function drawEditor() {
   const e = ed, linked = !!e.game, box = $("jBox");
   const keep = box.querySelector(".ed-body")?.scrollTop || 0;
@@ -1625,9 +1634,9 @@ function drawEditor() {
       <div class="fld"><span class="lbl">Tags</span><div id="edTags"></div></div>
       <div class="fld"><span class="lbl">Platforms</span><div class="chips" id="edPf">${pfs.map(p => `<button type="button" class="chip ${e.platforms.includes(p) ? "on" : ""}" data-pf="${esc(p)}">${esc(p)}</button>`).join("")}</div></div>
       <div class="fgrid">
-        <div class="fld"><label for="edStart">Start</label><input class="in" type="date" id="edStart" data-f="start" value="${esc(e.start || "")}"></div>
-        <div class="fld"><label for="edEnd">End</label><input class="in" type="date" id="edEnd" data-f="end" value="${esc(e.end || "")}"></div>
-        <div class="fld"><label for="edHours">${e.steamLink ? "Hours played elsewhere" : linked ? "Hours before GhostPlay" : "Hours"}</label><input class="in" type="number" min="0" step="0.5" id="edHours" data-f="hoursBefore" value="${e.hoursBefore ?? ""}"></div>
+        <div class="fld"><label for="edStart">Start</label>${dateIn("edStart", "start", e.start)}</div>
+        <div class="fld"><label for="edEnd">End</label>${dateIn("edEnd", "end", e.end)}</div>
+        <div class="fld"><label for="edHours">${e.steamLink ? "Hours played elsewhere" : linked ? "Hours before GhostPlay" : "Hours"}</label><input class="in" type="number" min="0" step="0.5" id="edHours" data-f="hoursBefore" placeholder="0" value="${e.hoursBefore ?? ""}"></div>
       </div>
       ${e.steamLink ? `<div class="fnote">Steam adds its ${hours(e.steam.minutes)} h. Keep only hours from other platforms here, or leave it empty.</div>` : ""}
       <div class="fld"><div style="display: flex; align-items: center; gap: 6px"><label class="check" style="margin:0"><input type="checkbox" data-f="fromOn" ${edFrom ? "checked" : ""}> Another game got me into this one</label>
