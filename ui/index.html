@@ -455,6 +455,12 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .jbar { display: flex; gap: 10px; margin-bottom: 12px; }
   .jbar .sbox { flex: 1; }
   .jbar .in { padding-top: 10px; padding-bottom: 10px; }
+  .edhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding-right: 12px; }
+  .modal.jed .edhead h2 { margin: 0; }
+  .edposter { display: flex; align-items: center; gap: 8px; }
+  .edposter .thumb { width: 40px; height: 60px; border-radius: 5px; margin-left: 4px; }
+  .edposter .thumb .i { width: 18px; height: 18px; }
+  .edposter .ghost:disabled { opacity: .5; cursor: default; }
   .jrow { gap: 16px; padding: 12px; }
   .jrow .thumb { width: 52px; height: 78px; border-radius: 6px; }
   .jrow .thumb .i { width: 22px; height: 22px; }
@@ -618,6 +624,14 @@ const art = (g, cls, extra = "") => `<div class="${cls}" style="background:${col
     : esc(initials(g.name))}${!g.steam || cls === "thumb" ? "" : cls === "cover" ? `<span class="ribbon">${icon("steam", "mark")}STEAM</span>` : `<span class="sbadge">${icon("steam", "mark")}</span>`}${extra}</div>`;
 let toastTimer;
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3500); }
+// Poster of a journal entry: the library game's, or its own when it is not linked.
+const jart = (e, cls) => {
+  const g = e.game ? findGame(e.game) : null;
+  if (g?.cover) return art(g, cls);
+  if (!e.game && e.cover) return art({ name: e.name, cover: e.cover }, cls);
+  if (!e.game && !e.coverTried && e.id) return art({ name: e.name, loading: true }, cls);
+  return `<div class="${cls} ph">${icon("ghost")}</div>`;
+};
 const statusOf = g => g.status || "Backlog";
 const steamMark = (tip = "Steam game") => `<span class="src" title="${esc(tip)}">${icon("steam", "mark")}</span>`;
 // Steam logo, optional label and an info icon. The tooltip explains where the time comes from.
@@ -1135,7 +1149,7 @@ function timelineView() {
   }
   g += "</svg>";
   const label = r => { const e = r.e, gm = e.game ? findGame(e.game) : null;
-    return `<div class="tl-l" data-j="${esc(e.id)}" title="${esc(e.name)}">${gm?.cover ? art(gm, "tlc") : `<div class="tlc ph">${icon("ghost")}</div>`}<span class="tl-n">${esc(e.name)}</span></div>`; };
+    return `<div class="tl-l" data-j="${esc(e.id)}" title="${esc(e.name)}">${jart(e, "tlc")}<span class="tl-n">${esc(e.name)}</span></div>`; };
   const zoom = [["week", "Week"], ["month", "Month"], ["year", "Year"], ["all", "All time"]];
   const wEnd = new Date(ui.tweek + 6 * 864e5), wk = new Date(ui.tweek);
   const navTxt = ui.tz === "year" ? ui.tyear : ui.tz === "month" ? MONTHS[ui.tmonth] + " " + ui.tyear
@@ -1173,7 +1187,7 @@ function chainsView() {
   if (!chains.length) return `<div class="card"><div class="empty" style="height:auto;padding:24px">${icon("route", "lg")}
     <p>No chains yet.</p><p class="muted">Set "Came from" in a game's journal entry</p></div></div>`;
   const node = e => { const g = e.game ? findGame(e.game) : null;
-    return `<div class="chn" data-j="${esc(e.id)}" title="${esc(e.name)}">${g?.cover ? art(g, "chcover") : `<div class="chcover ph">${icon("ghost")}</div>`}
+    return `<div class="chn" data-j="${esc(e.id)}" title="${esc(e.name)}">${jart(e, "chcover")}
       <div class="cn">${esc(e.name)}</div><div class="cr">${esc(ratingTxt(e.rating))}</div></div>`; };
   const link = (p, n) => { const up = p.rating != null && n.rating != null;
     const d = !up ? "›" : n.rating > p.rating ? "▲" : n.rating < p.rating ? "▼" : "=";
@@ -1292,6 +1306,7 @@ async function loadJournal() {
   const n = J.entries.filter(e => e.needsReview).length;
   $("jBadge").textContent = n; $("jBadge").hidden = !n;
   if ($("tagList")) $("tagList").innerHTML = tagListHtml();
+  showPoster();
 }
 
 // ---------- list ----------
@@ -1304,11 +1319,10 @@ function journalPage() {
     <div id="jRows"></div></div>`;
 }
 function jRow(e) {
-  const g = e.game ? findGame(e.game) : null;
   const tags = (e.tags || []).map(k => `<span class="tag">${esc(tagLabel(k))}</span>`).join("");
   const pf = e.platforms?.length ? `<span class="pf">${e.platforms.map(esc).join(" · ")}</span>` : "";
   return `<div class="item jrow" data-j="${esc(e.id)}">
-    ${g?.cover ? art(g, "thumb") : `<div class="thumb ph">${icon("ghost")}</div>`}
+    ${jart(e, "thumb")}
     <div class="t"><div class="n">${esc(e.name)}${e.status ? ` <span title="${esc(e.status)}">${statusIcon(e.status)}</span>` : ""}${e.needsReview ? `<span class="dot" title="Needs a review"></span>` : ""}</div>
       ${pf || tags ? `<div class="h">${pf}${tags}</div>` : ""}</div>
     <div class="jr ${e.rating == null ? "none" : ""}">${e.rating == null ? "–" : "♥ " + e.rating}</div>
@@ -1463,6 +1477,10 @@ function openEditor(id, preset) {
   (src ? box.querySelector(".modal") : $("edName")).focus();
 }
 function closeEditor() { $("jBox").hidden = true; ed = null; killMenu(); }
+function posterHtml(e) {
+  return `<button type="button" class="ghost sm" data-jx="art">Change</button>
+    <button type="button" class="ghost sm" data-jx="artreset" ${e.cover ? "" : "disabled"}>Reset</button>${jart(e, "thumb")}`;
+}
 function drawEditor() {
   const e = ed, linked = !!e.game, box = $("jBox");
   const keep = box.querySelector(".ed-body")?.scrollTop || 0;
@@ -1473,7 +1491,7 @@ function drawEditor() {
   const others = J.entries.filter(x => x.id !== e.id).sort((a, b) => a.name.localeCompare(b.name));
   const pfs = [...PLATFORMS, ...e.platforms.filter(p => !PLATFORMS.includes(p))];
   box.innerHTML = `<div class="modal jed" role="dialog" aria-modal="true" aria-labelledby="edTitle" tabindex="-1">
-    <h2 id="edTitle">${e.id ? "Edit game" : "Add game"}</h2>
+    <div class="edhead"><h2 id="edTitle">${e.id ? "Edit game" : "Add game"}</h2>${!linked && e.id ? `<div class="edposter" id="edPoster">${posterHtml(e)}</div>` : ""}</div>
     <div class="ed-wrap"><div class="ed-body">
       <div class="fgrid two">
         <div class="fld"><label for="edName">Name</label><input class="in" id="edName" data-f="name" value="${esc(e.name)}" autocomplete="off" spellcheck="false"></div>
@@ -1540,12 +1558,30 @@ $("jBox").addEventListener("click", async e => {
     return confirmBox("Delete this game?", `<p class="game">${esc(name)}</p><ul><li>GhostPlay removes it from your journal.</li><li>The game stays in your library, with its play history.</li></ul>`,
       "Delete", async () => { await api("/api/journal/delete", { id }); closeEditor(); await refresh(); toast(name + " deleted."); });
   }
+  if (b?.dataset.jx === "art" || b?.dataset.jx === "artreset") return changePoster(b.dataset.jx === "artreset");
   if (b?.dataset.jx === "save") saveEditor(b);
 });
 $("jBox").addEventListener("click", e => { if (e.target.closest("[data-jx=cancel]")) closeEditor(); });
 $("jBox").addEventListener("keydown", e => {
   if (e.key === "Escape" && $("removeBox").hidden) closeEditor();
 });
+async function changePoster(reset) {
+  const id = ed?.id; if (!id) return;
+  try {
+    const r = await api("/api/journal/art", { id, reset });
+    if (r.ok === false) return;
+    if (ed?.id === id) { ed.cover = r.cover; ed.coverTried = r.coverTried; }
+    await loadJournal(); render(); showPoster();
+    toast(reset ? "Poster reset. Looking for a new one…" : "Poster changed.");
+  } catch (err) { toast("Could not change the poster: " + err.message); }
+}
+// Keep the editor poster in step with the search that runs in the background.
+function showPoster() {
+  const box = $("edPoster"), cur = ed && J?.entries.find(x => x.id === ed.id);
+  if (!box || !cur) return;
+  ed.cover = cur.cover; ed.coverTried = cur.coverTried;
+  box.innerHTML = posterHtml({ ...ed, cover: cur.cover, coverTried: cur.coverTried });
+}
 async function saveEditor(btn) {
   const e = ed;
   if (!e.name.trim()) { toast("Add a name first."); $("edName").focus(); return; }
@@ -1570,7 +1606,7 @@ function openPostGame(ref) {
   const line = pg.review && !/\n/.test(pg.review) && pg.review.length <= 200 ? pg.review : "";
   const box = $("pgBox");
   box.innerHTML = `<div class="modal pg" role="dialog" aria-modal="true" aria-labelledby="pgTitle">
-    <div class="pg-head">${g ? art(g, "thumb") : `<div class="thumb ph">${icon("ghost")}</div>`}
+    <div class="pg-head">${jart(pg, "thumb")}
       <div><h2 id="pgTitle">${esc(pg.name)}</h2><div class="sub">${statusIcon(pg.status)} ${esc(pg.status)}</div></div></div>
     <div class="fld"><span class="lbl">Rating</span><div id="pgHearts"></div></div>
     <div class="fld"><label for="pgLine">One line</label><input class="in" id="pgLine" value="${esc(line)}" placeholder="How was it?" autocomplete="off"></div>
