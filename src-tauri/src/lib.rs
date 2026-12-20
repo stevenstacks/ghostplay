@@ -444,12 +444,26 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
                     return Err("GhostPlay can only uninstall a game folder inside your game folders.".into());
                 }
             }
+            // The game's own uninstaller also removes its shortcuts and its Windows Apps entry.
+            #[cfg(windows)]
+            if let Some(u) = tracker::find_uninstaller(&f) {
+                let code = tauri::async_runtime::spawn_blocking(move || run_uninstaller(&u))
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .map_err(|e| format!("Could not start the game's uninstaller: {e}"))?;
+                if code != 0 {
+                    return Err(format!("The game's uninstaller stopped (code {code}). GhostPlay removed nothing else."));
+                }
+                log(&sh.dir, &format!("Uninstalled with the game's uninstaller: {name} -> {f}"));
+            }
             let f2 = f.clone();
-            tauri::async_runtime::spawn_blocking(move || trash::delete(&f2))
-                .await
-                .map_err(|e| e.to_string())?
-                .map_err(|e| format!("Could not move the folder to the Recycle Bin: {e}"))?;
-            log(&sh.dir, &format!("Uninstalled (moved to Recycle Bin): {name} -> {f}"));
+            if Path::new(&f).exists() {
+                tauri::async_runtime::spawn_blocking(move || trash::delete(&f2))
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .map_err(|e| format!("Could not move the folder to the Recycle Bin: {e}"))?;
+                log(&sh.dir, &format!("Uninstalled (moved to Recycle Bin): {name} -> {f}"));
+            }
             let mut core = sh.core.lock().unwrap();
             core.games = tracker::game_list(&core.cfg);
             sh.rebuild(&mut core);
@@ -547,6 +561,43 @@ fn launch(exe: &str, args: Option<&str>) -> std::io::Result<()> {
         5 => Err(std::io::Error::other("the admin prompt was cancelled")),
         n => Err(std::io::Error::other(format!("Windows error {n}"))),
     }
+}
+
+/// Run an Inno Setup uninstaller silently and wait. Windows shows the admin prompt if it needs one.
+#[cfg(windows)]
+fn run_uninstaller(exe: &Path) -> std::io::Result<u32> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let file = wide(exe.as_os_str());
+    let params = wide(std::ffi::OsStr::new("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"));
+    // SAFETY: zeroed is a valid empty SHELLEXECUTEINFOW; the buffers live until the call returns.
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpFile = file.as_ptr();
+    info.lpParameters = params.as_ptr();
+    if unsafe { ShellExecuteExW(&mut info) } == 0 || info.hProcess.is_null() {
+        let e = std::io::Error::last_os_error();
+        return Err(if e.raw_os_error() == Some(1223) { std::io::Error::other("the admin prompt was cancelled") } else { e });
+    }
+    let mut code = 0u32;
+    // SAFETY: hProcess is a valid handle that we own and close here.
+    unsafe {
+        WaitForSingleObject(info.hProcess, 10 * 60 * 1000);
+        GetExitCodeProcess(info.hProcess, &mut code);
+        CloseHandle(info.hProcess);
+    }
+    // Inno finishes from a copy in Temp; wait until it deleted the uninstaller.
+    for _ in 0..240 {
+        if !exe.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    Ok(code)
 }
 
 /// Split an argument string: spaces separate, "double quotes" keep spaces.
