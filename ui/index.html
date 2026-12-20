@@ -1397,7 +1397,7 @@ function jRow(e) {
   const pf = e.platforms?.length ? `<span class="pf">${e.platforms.map(esc).join(" · ")}</span>` : "";
   return `<div class="item jrow" data-j="${esc(e.id)}">
     ${jart(e, "thumb")}
-    <div class="t"><div class="n">${esc(e.name)}${e.status ? ` <span title="${esc(e.status)}">${statusIcon(e.status)}</span>` : ""}${e.needsReview ? `<span class="dot" title="Needs a review"></span>` : ""}</div>
+    <div class="t"><div class="n">${esc(e.name)}${e.game && findGame(e.game)?.steam ? " " + steamMark("Steam game: hours come from Steam") : ""}${e.status ? ` <span title="${esc(e.status)}">${statusIcon(e.status)}</span>` : ""}${e.needsReview ? `<span class="dot" title="Needs a review"></span>` : ""}</div>
       ${pf || tags ? `<div class="h">${pf}${tags}</div>` : ""}</div>
     <div class="jr ${e.rating == null ? "none" : ""}">${e.rating == null ? "–" : "♥ " + e.rating}</div>
     <div class="jm"><b>${e.minutes ? hours(e.minutes) + " h" : "–"}</b>${e.lastPlayed ? esc(lastTxt(e.lastPlayed)) : "No play date"}</div>
