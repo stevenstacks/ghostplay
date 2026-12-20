@@ -870,6 +870,20 @@ function gridPage(games) {
     ${uninstalled.length ? `<h2 class="grid-section">Uninstalled</h2><div class="grid">${cards(uninstalled)}</div>` : ""}</div>`;
 }
 
+// Folder sizes, counted once per app run: big games take a moment.
+const sizes = {};
+function sizeOf(g) {
+  if (!g.installed) return "";
+  if (!(g.name in sizes)) {
+    sizes[g.name] = null;
+    api("/api/size", { name: g.name }).then(r => r.bytes, () => -1).then(b => {
+      sizes[g.name] = b;
+      if (ui.view === "detail" && ui.selected === g.name) render();
+    });
+  }
+  const b = sizes[g.name];
+  return b == null ? "Counting…" : b < 0 ? "" : b >= 2 ** 30 ? (b / 2 ** 30).toFixed(1) + " GB" : Math.max(1, Math.round(b / 2 ** 20)) + " MB";
+}
 function detail(g) {
   const m = g.meta || {};
   if (g.playing) delete starting[g.name];
@@ -893,6 +907,7 @@ function detail(g) {
     ["Metacritic", m.metacritic ? `<span class="mc" style="background:${mcColor(m.metacritic)}">${m.metacritic}</span>` : "", true],
     ["OpenCritic", !m.metacritic && m.opencritic ? `<span class="mc" style="background:${mcColor(m.opencritic)}">${m.opencritic}</span>` : "", true],
     ["Status", g.installed ? "Installed" : "Uninstalled"],
+    ["Size on disk", sizeOf(g)],
     ["Source", g.steam ? `${steamMark()} Steam` : "", true],
   ].filter(r => r[1]).map(r => `<div class="row"><span>${r[0]}</span><span>${r[2] ? r[1] : esc(r[1])}</span></div>`).join("");
   const hist = L.sessions.filter(s => s.game === g.name).sort((a, b) => a.end.localeCompare(b.end)).slice(-10).reverse();

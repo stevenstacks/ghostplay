@@ -248,6 +248,18 @@ fn steam_sync(sh: &Shared, core: &mut Core, sessions: &[Session]) -> bool {
     changed
 }
 
+/// Bytes of all files below a folder. Links are not followed, so nothing counts twice.
+pub fn dir_size(p: &Path) -> u64 {
+    let Ok(rd) = fs::read_dir(p) else { return 0 };
+    rd.flatten()
+        .map(|e| match e.path().symlink_metadata() {
+            Ok(m) if m.is_dir() => dir_size(&e.path()),
+            Ok(m) if m.is_file() => m.len(),
+            _ => 0,
+        })
+        .sum()
+}
+
 pub fn trim_sep(p: &str) -> String {
     let t = p.trim_end_matches(['\\', '/']);
     if t.is_empty() || t.ends_with(':') { p.to_string() } else { t.to_string() }
@@ -741,6 +753,17 @@ pub fn run(app: AppHandle, sh: Arc<Shared>, rx: Receiver<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dir_size_counts_nested_files() {
+        let dir = std::env::temp_dir().join(format!("gp-size-{}", std::process::id()));
+        fs::create_dir_all(dir.join("a/b")).unwrap();
+        fs::write(dir.join("x.bin"), [0u8; 100]).unwrap();
+        fs::write(dir.join("a/b/y.bin"), [0u8; 50]).unwrap();
+        assert_eq!(dir_size(&dir), 150);
+        assert_eq!(dir_size(&dir.join("missing")), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     fn core_with(names: &[&str], installed: &[&str]) -> Core {
         Core {

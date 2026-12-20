@@ -423,6 +423,11 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             sh.rebuild(&mut core);
             Ok(core.data.clone())
         }
+        "/api/size" => {
+            let f = folder.filter(|f| Path::new(f).is_dir()).ok_or("Folder not found.")?;
+            let bytes = tauri::async_runtime::spawn_blocking(move || tracker::dir_size(Path::new(&f))).await.map_err(|e| e.to_string())?;
+            Ok(json!({ "bytes": bytes }))
+        }
         "/api/uninstall" => {
             let f = folder.filter(|f| Path::new(f).is_dir()).ok_or("Folder not found.")?;
             {
