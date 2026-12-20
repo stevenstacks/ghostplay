@@ -6,7 +6,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::hash::{BuildHasher, Hasher};
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Mutex;
+
+/// Hold this from load to save, so two quick saves cannot lose one.
+pub static JOURNAL_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Tag {
@@ -119,6 +124,12 @@ pub fn save_entry(j: &mut Journal, user: &mut UserData, body: &Value, now: &str)
     };
     // One entry per game: an entry for this game wins over the id in the body.
     let by_game = game.as_ref().and_then(|g| j.entries.iter().position(|e| e.game.as_ref() == Some(g)));
+    let own = (!body_id.is_empty()).then(|| j.entries.iter().position(|e| e.id == body_id)).flatten();
+    if let (Some(a), Some(b)) = (by_game, own) {
+        if a != b {
+            return Err("This game already has a journal entry".into());
+        }
+    }
     let pos = by_game.or_else(|| j.entries.iter().position(|e| e.id == body_id && !body_id.is_empty()));
     let mut cur = pos.map(|i| j.entries[i].clone());
     // Only keys in the body change. Derived keys and ids are never taken from the window.
@@ -181,7 +192,8 @@ pub fn save_entry(j: &mut Journal, user: &mut UserData, body: &Value, now: &str)
             e.created = c.created.clone();
             // A linked entry keeps no status of its own; an unlinked one keeps it.
             if e.game.is_none() {
-                e.status = c.status.clone();
+                // On unlink, the status moves from userdata.json into the entry.
+                e.status = entry_status(c, user);
             } else {
                 e.status = None;
             }
@@ -222,9 +234,18 @@ pub fn tag_op(j: &mut Journal, body: &Value) -> Result<(), String> {
             if tag_key(&label).is_empty() {
                 return Err("The tag needs a name".into());
             }
-            // The key stays, so entries keep their link.
+            let new = tag_key(&label);
+            if new != key && j.tags.iter().any(|t| t.key == new) {
+                return Err("A tag with this name exists. Use merge.".into());
+            }
             let t = j.tags.iter_mut().find(|t| t.key == key).ok_or("Tag not found")?;
             t.label = label;
+            t.key = new.clone();
+            for e in &mut j.entries {
+                for k in e.tags.iter_mut().filter(|k| **k == key) {
+                    *k = new.clone();
+                }
+            }
         }
         "merge" => {
             let (from, into) = (s("from"), s("into"));
@@ -257,13 +278,14 @@ pub fn tag_op(j: &mut Journal, body: &Value) -> Result<(), String> {
 }
 
 /// The entry for the window, with status and the derived fields.
-pub fn entry_json(e: &JEntry, user: &UserData, sessions: &[Session]) -> Value {
+pub fn entry_json(e: &JEntry, user: &UserData, sessions: &[Session], lib: &HashMap<String, f64>) -> Value {
     let mut v = serde_json::to_value(e).unwrap_or(Value::Null);
     let before = e.hours_before.unwrap_or(0.0) * 60.0;
     let (minutes, first, last) = match &e.game {
         Some(g) => {
             let mine: Vec<&Session> = sessions.iter().filter(|s| &s.game == g).collect();
-            let total: f64 = mine.iter().map(|s| s.minutes).sum::<f64>() + before;
+            // Same minutes as the library (Steam time, manual hours). Sessions are the fallback.
+            let total = lib.get(g).copied().unwrap_or_else(|| mine.iter().map(|s| s.minutes).sum()) + before;
             let real: Vec<&&Session> = mine.iter().filter(|s| s.minutes >= CHECKIN_MINUTES).collect();
             let (first, last) = if !real.is_empty() {
                 (real.iter().map(|s| s.start.clone()).min(), real.iter().map(|s| s.end.clone()).max())
@@ -284,8 +306,8 @@ pub fn entry_json(e: &JEntry, user: &UserData, sessions: &[Session]) -> Value {
     v
 }
 
-pub fn journal_json(j: &Journal, user: &UserData, sessions: &[Session]) -> Value {
-    json!({ "entries": j.entries.iter().map(|e| entry_json(e, user, sessions)).collect::<Vec<_>>(), "tags": j.tags })
+pub fn journal_json(j: &Journal, user: &UserData, sessions: &[Session], lib: &HashMap<String, f64>) -> Value {
+    json!({ "entries": j.entries.iter().map(|e| entry_json(e, user, sessions, lib)).collect::<Vec<_>>(), "tags": j.tags })
 }
 
 #[cfg(test)]
@@ -373,19 +395,59 @@ mod tests {
             sess("G", "2026-12-05T10:00:00", "2026-12-05T10:03:00", 3.0),
             sess("Other", "2026-12-06T10:00:00", "2026-12-06T11:00:00", 60.0),
         ];
-        let v = entry_json(&j.entries[0], &u, &s);
+        let v = entry_json(&j.entries[0], &u, &s, &HashMap::new());
         assert_eq!(v["minutes"], 248.0);
         assert_eq!(v["firstPlayed"], "2026-12-02T10:00:00");
         assert_eq!(v["lastPlayed"], "2026-12-02T12:00:00");
         // Only check-ins: the last one counts.
         let only = vec![s[0].clone(), s[2].clone()];
-        let v = entry_json(&j.entries[0], &u, &only);
+        let v = entry_json(&j.entries[0], &u, &only, &HashMap::new());
         assert_eq!(v["firstPlayed"], "2026-12-05T10:00:00");
         // Unlinked: manual hours and dates.
         put(&mut j, &mut u, json!({ "name": "U", "hoursBefore": 30, "start": "2025-01-02", "end": "2025-01-21" }));
-        let v = entry_json(&j.entries[1], &u, &s);
+        let v = entry_json(&j.entries[1], &u, &s, &HashMap::new());
         assert_eq!(v["minutes"], 1800.0);
         assert_eq!(v["firstPlayed"], "2025-01-02");
+    }
+
+    #[test]
+    fn linked_minutes_follow_the_library() {
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        put(&mut j, &mut u, json!({ "name": "G", "game": "G", "hoursBefore": 1 }));
+        let s = vec![sess("G", "2026-12-02T10:00:00", "2026-12-02T12:00:00", 120.0)];
+        let lib = HashMap::from([("G".to_string(), 500.0)]);
+        assert_eq!(entry_json(&j.entries[0], &u, &s, &lib)["minutes"], 560.0);
+    }
+
+    #[test]
+    fn rename_changes_key_or_asks_for_merge() {
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        put(&mut j, &mut u, json!({ "name": "A", "newTags": ["Coop", "Story"] }));
+        tag_op(&mut j, &json!({ "op": "rename", "key": "coop", "label": "Cooperative" })).unwrap();
+        assert_eq!(j.tags[0].key, "cooperative");
+        assert_eq!(j.entries[0].tags, ["cooperative", "story"]);
+        let r = tag_op(&mut j, &json!({ "op": "rename", "key": "story", "label": "Cooperative" }));
+        assert_eq!(r.unwrap_err(), "A tag with this name exists. Use merge.");
+        // Same key, new label (case only) is fine.
+        tag_op(&mut j, &json!({ "op": "rename", "key": "story", "label": "STORY" })).unwrap();
+        assert_eq!(j.tags[1].label, "STORY");
+    }
+
+    #[test]
+    fn unlink_keeps_status_and_link_clash_fails() {
+        let mut j = Journal::default();
+        let mut u = UserData::new();
+        let a = put(&mut j, &mut u, json!({ "name": "A", "game": "A", "status": "Beaten" }));
+        put(&mut j, &mut u, json!({ "id": a, "game": null }));
+        assert_eq!(j.entries[0].game, None);
+        assert_eq!(j.entries[0].status.as_deref(), Some("Beaten"));
+        let x = put(&mut j, &mut u, json!({ "name": "X" }));
+        put(&mut j, &mut u, json!({ "name": "Y", "game": "Y" }));
+        let r = save_entry(&mut j, &mut u, &json!({ "id": x, "game": "Y" }), NOW);
+        assert_eq!(r.unwrap_err(), "This game already has a journal entry");
+        assert_eq!(j.entries.len(), 3);
     }
 
     #[test]

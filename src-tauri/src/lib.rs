@@ -149,6 +149,17 @@ fn change_folders(app: &AppHandle, sh: &Shared, body: &Value) -> R {
 
 // ------------------------------------------------------------------ commands
 
+/// Minutes per game, as the library shows them (Steam time and manual hours included).
+fn library_minutes(sh: &Shared) -> std::collections::HashMap<String, f64> {
+    let core = sh.core.lock().unwrap();
+    core.data["games"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|g| Some((g["name"].as_str()?.to_string(), g["minutes"].as_f64()?)))
+        .collect()
+}
+
 /// One entry point for the window, with the same paths as the first (HTTP) version.
 #[tauri::command]
 async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Option<Value>) -> R {
@@ -165,7 +176,7 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
         "/api/journal" | "journal" => {
             let j = journal::load(&sh.file("journal.json"));
             let sessions = store::read_sessions(&sh.file("sessions.csv"));
-            return Ok(journal::journal_json(&j, &sh.user_data(), &sessions));
+            return Ok(journal::journal_json(&j, &sh.user_data(), &sessions, &library_minutes(&sh)));
         }
         "/api/journal/save" | "journal/save" => {
             let game = body["game"].as_str().filter(|g| !g.is_empty());
@@ -175,19 +186,24 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
                 }
             }
             let path = sh.file("journal.json");
-            let mut j = journal::load(&path);
-            let mut user = sh.user_data();
             let now = store::fmt_time(chrono::Local::now().naive_local());
-            let id = journal::save_entry(&mut j, &mut user, &body, &now)?;
-            journal::save(&path, &j)?;
-            sh.save_user_data(&user);
+            let (id, j, user) = {
+                let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                let mut j = journal::load(&path);
+                let mut user = sh.user_data();
+                let id = journal::save_entry(&mut j, &mut user, &body, &now)?;
+                journal::save(&path, &j)?;
+                sh.save_user_data(&user);
+                (id, j, user)
+            };
             sh.rebuild(&mut sh.core.lock().unwrap());
             let sessions = store::read_sessions(&sh.file("sessions.csv"));
             let e = j.entries.iter().find(|e| e.id == id).ok_or("Entry not found")?;
-            return Ok(journal::entry_json(e, &user, &sessions));
+            return Ok(journal::entry_json(e, &user, &sessions, &library_minutes(&sh)));
         }
         "/api/journal/delete" | "journal/delete" => {
             let path = sh.file("journal.json");
+            let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             let mut j = journal::load(&path);
             journal::delete_entry(&mut j, body["id"].as_str().unwrap_or(""))?;
             journal::save(&path, &j)?;
@@ -195,11 +211,15 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
         }
         "/api/tags/save" | "tags/save" => {
             let path = sh.file("journal.json");
-            let mut j = journal::load(&path);
-            journal::tag_op(&mut j, &body)?;
-            journal::save(&path, &j)?;
+            let j = {
+                let _lock = journal::JOURNAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                let mut j = journal::load(&path);
+                journal::tag_op(&mut j, &body)?;
+                journal::save(&path, &j)?;
+                j
+            };
             let sessions = store::read_sessions(&sh.file("sessions.csv"));
-            return Ok(journal::journal_json(&j, &sh.user_data(), &sessions));
+            return Ok(journal::journal_json(&j, &sh.user_data(), &sessions, &library_minutes(&sh)));
         }
         "/api/scan" => {
             sh.wake();
