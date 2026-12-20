@@ -1307,7 +1307,7 @@ function jRow(e) {
     <div class="t"><div class="n">${esc(e.name)}${e.status ? ` <span title="${esc(e.status)}">${statusIcon(e.status)}</span>` : ""}${e.needsReview ? `<span class="dot" title="Needs a review"></span>` : ""}</div>
       ${pf || tags ? `<div class="h">${pf}${tags}</div>` : ""}</div>
     <div class="jr ${e.rating == null ? "none" : ""}">${e.rating == null ? "–" : "♥ " + e.rating}</div>
-    <div class="jm"><b>${e.minutes ? hours(e.minutes) + " h" : "–"}</b>${esc(lastTxt(e.lastPlayed))}</div>
+    <div class="jm"><b>${e.minutes ? hours(e.minutes) + " h" : "–"}</b>${e.lastPlayed ? esc(lastTxt(e.lastPlayed)) : "No play date"}</div>
   </div>`;
 }
 function renderJRows() {
