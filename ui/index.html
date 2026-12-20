@@ -455,9 +455,11 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .jbar { display: flex; gap: 10px; margin-bottom: 12px; }
   .jbar .sbox { flex: 1; }
   .jbar .in { padding-top: 10px; padding-bottom: 10px; }
-  .edposter { display: flex; align-items: center; gap: 12px; }
-  .edposter .thumb { width: 52px; height: 78px; border-radius: 6px; }
-  .edposter .chips { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .edhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding-right: 12px; }
+  .modal.jed .edhead h2 { margin: 0; }
+  .edposter { display: flex; align-items: center; gap: 8px; }
+  .edposter .thumb { width: 40px; height: 60px; border-radius: 5px; margin-left: 4px; }
+  .edposter .thumb .i { width: 18px; height: 18px; }
   .edposter .ghost:disabled { opacity: .5; cursor: default; }
   .jrow { gap: 16px; padding: 12px; }
   .jrow .thumb { width: 52px; height: 78px; border-radius: 6px; }
@@ -1476,8 +1478,8 @@ function openEditor(id, preset) {
 }
 function closeEditor() { $("jBox").hidden = true; ed = null; killMenu(); }
 function posterHtml(e) {
-  return `${jart(e, "thumb")}<div class="chips"><button type="button" class="ghost sm" data-jx="art">Change</button>
-    <button type="button" class="ghost sm" data-jx="artreset" ${e.cover ? "" : "disabled"}>Reset</button></div>`;
+  return `<button type="button" class="ghost sm" data-jx="art">Change</button>
+    <button type="button" class="ghost sm" data-jx="artreset" ${e.cover ? "" : "disabled"}>Reset</button>${jart(e, "thumb")}`;
 }
 function drawEditor() {
   const e = ed, linked = !!e.game, box = $("jBox");
@@ -1489,9 +1491,8 @@ function drawEditor() {
   const others = J.entries.filter(x => x.id !== e.id).sort((a, b) => a.name.localeCompare(b.name));
   const pfs = [...PLATFORMS, ...e.platforms.filter(p => !PLATFORMS.includes(p))];
   box.innerHTML = `<div class="modal jed" role="dialog" aria-modal="true" aria-labelledby="edTitle" tabindex="-1">
-    <h2 id="edTitle">${e.id ? "Edit game" : "Add game"}</h2>
+    <div class="edhead"><h2 id="edTitle">${e.id ? "Edit game" : "Add game"}</h2>${!linked && e.id ? `<div class="edposter" id="edPoster">${posterHtml(e)}</div>` : ""}</div>
     <div class="ed-wrap"><div class="ed-body">
-      ${!linked && e.id ? `<div class="fld"><span class="lbl">Poster</span><div class="edposter" id="edPoster">${posterHtml(e)}</div></div>` : ""}
       <div class="fgrid two">
         <div class="fld"><label for="edName">Name</label><input class="in" id="edName" data-f="name" value="${esc(e.name)}" autocomplete="off" spellcheck="false"></div>
         <div class="fld"><label for="edGame">Link to library game</label><select class="in" id="edGame" data-f="game">${opt("", "Not linked", !linked)}${games.map(g => opt(g.name, g.name, g.name === e.game)).join("")}</select></div>
