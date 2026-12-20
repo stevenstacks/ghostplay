@@ -316,6 +316,10 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hbar .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
   .hbar:hover .fill { filter: brightness(1.15); }
   .hbar.link { cursor: pointer; }
+  .mp-more { margin-top: 10px; width: 100%; justify-content: center; }
+  .mp .cap { margin-bottom: 12px; color: var(--muted); font-size: 12px; font-weight: 400; }
+  .mplist { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 12px; margin-bottom: 18px; }
+  .mplist .hbar { grid-template-columns: minmax(0, 200px) 1fr 64px; }
 
   /* Journal tabs: Timeline, Chains, Recap */
   .jy-tabs { grid-template-columns: repeat(4, 1fr); max-width: 480px; margin-bottom: 12px; }
@@ -580,6 +584,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
 <div class="modal-bg" id="pgBox" hidden></div>
 <div class="modal-bg" id="updateBox" hidden></div>
 <div class="modal-bg" id="removeBox" hidden></div>
+<div class="modal-bg" id="mpBox" hidden></div>
 <div class="tip" id="tip"></div>
 
 <script>
@@ -994,7 +999,6 @@ function recapView() {
     ${hc("heart", "Average rating", avgRating == null ? "–" : "♥ " + (Math.round(avgRating * 10) / 10), rated.length ? `${rated.length} rated` : "&nbsp;")}
   </div>`;
 
-  const top = byMin.slice(0, 8), maxTop = per.get(top[0]?.id) || 1;
   const counts = L.statuses.map(s => ({ s, n: active.filter(e => e.status === s).length })).filter(x => x.n);
   const maxCount = Math.max(1, ...counts.map(x => x.n));
 
@@ -1006,11 +1010,7 @@ function recapView() {
     </div>
     ${checkins ? `<div class="jy-note">${checkins} check-in${checkins === 1 ? "" : "s"} under ${L.checkinMinutes} min not counted</div>` : ""}
     <div class="two">
-      <div class="card"><h3>Most played</h3><div class="cap">Top ${top.length} by hours · click to open</div>
-        ${top.length ? top.map(e => `<div class="hbar link" data-j="${esc(e.id)}"><span class="nm">${esc(e.name)}</span>
-          <div class="track"><div class="fill" style="width:${(per.get(e.id) / maxTop * 100).toFixed(1)}%"></div></div>
-          <span class="val">${hours(per.get(e.id))} h</span></div>`).join("") : '<p class="muted">No play time in this period.</p>'}
-      </div>
+      ${mostPlayed(byMin.map(e => ({ label: e.name, min: per.get(e.id), attr: `data-j="${esc(e.id)}"` })), "by hours in this period")}
       <div class="card"><h3>Games by status</h3><div class="cap">Journal games in this period</div>
         ${counts.map(x => `<div class="hbar"><span class="nm">${statusIcon(x.s)} ${esc(x.s)}</span>
           <div class="track"><div class="fill" style="width:${(x.n / maxCount * 100).toFixed(1)}%"></div></div>
@@ -1234,8 +1234,7 @@ function statsPage() {
   games.filter(g => g.playing).forEach(g => addTo(g.playingSince, (now - new Date(g.playingSince)) / 60000));
   const thisWeek = weeks[11].m;
 
-  const top = [...games].filter(g => g.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 8);
-  const maxTop = top[0]?.minutes || 1;
+  const top = [...games].filter(g => g.minutes > 0).sort((a, b) => b.minutes - a.minutes);
   const counts = L.statuses.map(s => ({ s, n: games.filter(g => statusOf(g) === s).length })).filter(x => x.n);
   const maxCount = Math.max(1, ...counts.map(x => x.n));
 
@@ -1254,11 +1253,7 @@ function statsPage() {
         ${weeks.map(w => `<tr><td>${dshort(w.d)}</td><td class="num">${hours(w.m)}</td></tr>`).join("")}</table></details>
     </div>
     <div class="two">
-      <div class="card"><h3>Most played</h3><div class="cap">Top ${top.length} by total hours · click to open</div>
-        ${top.length ? top.map(g => `<div class="hbar link" data-name="${esc(g.name)}"><span class="nm">${esc(g.name)}</span>
-          <div class="track"><div class="fill" style="width:${(g.minutes / maxTop * 100).toFixed(1)}%"></div></div>
-          <span class="val">${hours(g.minutes)} h</span></div>`).join("") : '<p class="muted">No play time yet.</p>'}
-      </div>
+      ${mostPlayed(top.map(g => ({ label: g.name, min: g.minutes, attr: `data-name="${esc(g.name)}"` })), "by total hours")}
       <div class="card"><h3>Games by status</h3><div class="cap">Number of games</div>
         ${counts.map(x => `<div class="hbar"><span class="nm">${statusIcon(x.s)} ${esc(x.s)}</span>
           <div class="track"><div class="fill" style="width:${(x.n / maxCount * 100).toFixed(1)}%"></div></div>
@@ -1267,6 +1262,33 @@ function statsPage() {
     </div></div>`;
 }
 
+// Top 5 in the card; the full list opens in a popup.
+let mpAll = "", mpCap = "";
+function mostPlayed(rows, cap) {
+  const max = rows[0]?.min || 1;
+  const bar = r => `<div class="hbar link" ${r.attr}><span class="nm">${esc(r.label)}</span>
+    <div class="track"><div class="fill" style="width:${(r.min / max * 100).toFixed(1)}%"></div></div><span class="val">${hours(r.min)} h</span></div>`;
+  mpAll = rows.map(bar).join(""); mpCap = cap;
+  return `<div class="card"><h3>Most played</h3><div class="cap">Top ${Math.min(5, rows.length)} ${cap} · click to open</div>
+    ${rows.length ? rows.slice(0, 5).map(bar).join("") : '<p class="muted">No play time yet.</p>'}
+    ${rows.length > 5 ? `<button class="ghost sm mp-more" data-mp>Show all ${rows.length}</button>` : ""}</div>`;
+}
+function openMostPlayed() {
+  const box = $("mpBox");
+  box.innerHTML = `<div class="modal mp" role="dialog" aria-modal="true" aria-labelledby="mpTitle">
+    <h2 id="mpTitle">Most played</h2><div class="cap">All games ${mpCap}</div>
+    <div class="mplist">${mpAll}</div>
+    <div class="btns"><button class="ghost" data-mpx>Close</button></div></div>`;
+  box.hidden = false;
+  box.onclick = e => {
+    const r = e.target.closest(".hbar.link");
+    if (!r && e.target !== box && !e.target.closest("[data-mpx]")) return;
+    box.hidden = true;
+    if (r?.dataset.name) openGame(r.dataset.name);
+    else if (r?.dataset.j) openEditor(r.dataset.j);
+  };
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("mpBox").hidden) $("mpBox").hidden = true; });
 function weekChart(weeks) {
   const W = 760, H = 220, padL = 36, padB = 26, padT = 10, plotW = W - padL - 8, plotH = H - padB - padT;
   const maxH = Math.max(1, ...weeks.map(w => w.m / 60));
@@ -1887,7 +1909,8 @@ document.addEventListener("click", e => {
   saveUi(); render();
 });
 $("view").addEventListener("click", async e => {
-  const card = e.target.closest(".gcard, .hbar.link"); if (card) return openGame(card.dataset.name);
+  if (e.target.closest("[data-mp]")) return openMostPlayed();
+  const card = e.target.closest(".gcard, .hbar.link[data-name]"); if (card) return openGame(card.dataset.name);
   const b = e.target.closest("[data-act]"); if (!b || b.tagName === "SELECT") return;
   const g = findGame(ui.selected); if (!g) return;
   try {
