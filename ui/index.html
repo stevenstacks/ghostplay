@@ -1033,23 +1033,14 @@ function recapView() {
     ${hc("timer", "Longest session", longest ? dur(longest.minutes) : "–", longest ? esc(longE?.name || longest.game) : "&nbsp;", coverOf(longE))}
   </div>`;
 
-  const counts = L.statuses.map(s => ({ s, n: active.filter(e => e.status === s).length })).filter(x => x.n);
-  const maxCount = Math.max(1, ...counts.map(x => x.n));
-
   return `${periodBar()}${hero}
     <div class="tiles">
       <div class="tile"><b>${real.length}</b><span>Sessions</span></div>
       <div class="tile"><b>${real.length ? dur(avg) : "–"}</b><span>Average session</span></div>
     </div>
     ${checkins ? `<div class="jy-note">${checkins} check-in${checkins === 1 ? "" : "s"} under ${L.checkinMinutes} min not counted</div>` : ""}
-    <div class="two">
-      ${mostPlayed(byMin.map(e => ({ label: e.name, min: per.get(e.id), attr: `data-j="${esc(e.id)}"` })), "by hours in this period")}
-      <div class="card"><h3>Games by status</h3><div class="cap">Journal games in this period</div>
-        ${counts.map(x => `<div class="hbar"><span class="nm">${statusIcon(x.s)} ${esc(x.s)}</span>
-          <div class="track"><div class="fill" style="width:${(x.n / maxCount * 100).toFixed(1)}%"></div></div>
-          <span class="val">${x.n}</span></div>`).join("") || '<p class="muted">No games yet.</p>'}
-      </div>
-    </div>${beyondCard(all, inR)}`;
+    ${mostPlayed(byMin.map(e => ({ label: e.name, min: per.get(e.id), attr: `data-j="${esc(e.id)}"` })), "by hours in this period")}
+    ${beyondCard(all, inR)}`;
 }
 // Entries without a library game: platforms, ratings and completions per year.
 function beyondCard(all, inR) {
