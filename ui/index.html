@@ -317,16 +317,16 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hbar:hover .fill { filter: brightness(1.15); }
   .hbar.link { cursor: pointer; }
 
-  /* Journey */
-  .jy-tabs { grid-template-columns: repeat(3, 1fr); max-width: 420px; margin-bottom: 12px; }
+  /* Journal tabs: Timeline, Chains, Recap */
+  .jy-tabs { grid-template-columns: repeat(4, 1fr); max-width: 480px; margin-bottom: 12px; }
   .jy-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
   .jy-bar .in { width: auto; padding: 4px 10px; font-size: 13px; }
   .jy-bar .sp { flex: 1; }
   /* One arrow style for period steps and timeline scroll. */
   .chips .chip.sq, .tl-go { width: 28px; height: 28px; padding: 0; }
   .chip.sq .i, .tl-go .i { width: 14px; height: 14px; vertical-align: 0; }
-  #jyp .tiles, #jyp .card { margin-bottom: 12px; }
-  #jyp .two { gap: 12px; }
+  #jp .tiles, #jp .card { margin-bottom: 12px; }
+  #jp .two { gap: 12px; }
   .hero-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
   .hcard { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
            display: flex; flex-direction: column; gap: 8px; }
@@ -462,6 +462,10 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .edposter .thumb .i { width: 18px; height: 18px; }
   .edposter .ghost:disabled { opacity: .5; cursor: default; }
   .jrow { gap: 16px; padding: 12px; }
+  .jmiss { margin-bottom: 12px; border: 1px dashed var(--line); border-radius: 10px; padding: 6px; }
+  .jmiss-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 6px; color: var(--muted); font-size: 13px; cursor: pointer; text-align: left; }
+  .jmiss-head:hover { color: var(--text); }
+  .jmrow { padding: 6px; cursor: default; }
   .jrow .thumb { width: 52px; height: 78px; border-radius: 6px; }
   .jrow .thumb .i { width: 22px; height: 22px; }
   .jrow .h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
@@ -542,7 +546,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   <nav class="nav">
     <button data-view="grid"><span data-i="layout-grid"></span>Library</button>
     <button data-view="journal"><span data-i="notebook-pen"></span>Journal<span class="cnt" id="jBadge" hidden></span></button>
-    <button data-view="stats"><span data-i="route"></span>Journey</button>
+    <button data-view="stats"><span data-i="chart-column"></span>Statistics</button>
     <button id="randomBtn"><span data-i="dices"></span>Random game</button>
     <button data-view="settings"><span data-i="settings"></span>Settings</button>
   </nav>
@@ -648,6 +652,7 @@ const ICONS = {
   "layout-grid": '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   "chevron-left": '<path d="m15 18-6-6 6-6"/>',
   "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+  "chevron-down": '<path d="m6 9 6 6 6-6"/>',
   "chart-column": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   "route": '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   "clock": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -821,8 +826,8 @@ function render() {
   const keepX = tlFresh ? null : document.querySelector(".tl-scroll")?.scrollLeft;
   let html;
   if (ui.view === "detail" && findGame(ui.selected)) html = detail(findGame(ui.selected));
-  else if (ui.view === "stats") html = journeyPage();
-  else if (ui.view === "journal") html = $("jp") ? null : journalPage();   // keep the page (and the search box) on refresh
+  else if (ui.view === "stats") html = statsPage();
+  else if (ui.view === "journal") html = ui.jy === "games" && $("jRows") ? null : journalPage();   // keep the list (and the search box) on refresh
   else if (ui.view === "settings") { html = $("sp") ? null : settingsPage(); if (html) loadSettings(); }   // keep the page (and what you typed) on refresh
   else { ui.view = "grid"; html = gridPage(games); }
   if (html !== null) { $("view").innerHTML = html; $("main").scrollTop = keep; }
@@ -830,7 +835,7 @@ function render() {
   // Open with today near the right edge, else at the end.
   const tlStart = s => s.dataset.now ? +s.dataset.now - s.clientWidth * .8 : s.dataset.end ? s.scrollWidth : 0;
   if (tls) { tls.scrollLeft = keepX ?? tlStart(tls); tlFresh = false; tlShade(tls); tls.onscroll = () => tlShade(tls); }
-  if (ui.view === "journal") renderJRows();
+  if (ui.view === "journal" && ui.jy === "games") renderJRows();
 }
 
 function gridPage(games) {
@@ -925,7 +930,7 @@ function detail(g) {
 
 // ---------- journey ----------
 function weekStart(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
-ui.jy ??= "recap"; ui.jper ??= "year"; ui.tz ??= "year";
+if (!["games", "timeline", "chains", "recap"].includes(ui.jy)) ui.jy = "games"; ui.jper ??= "year"; ui.tz ??= "year";
 ui.tyear ??= new Date().getFullYear(); ui.tmonth ??= new Date().getMonth(); ui.tweek ??= +weekStart(new Date());
 const DONE = ["Completed", "Beaten"];
 // Local date from "YYYY-MM-DD" or "YYYY-MM-DD HH:MM:SS". Plain Date() would read a bare date as UTC.
@@ -937,14 +942,6 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
 const stClass = s => DONE.includes(s) ? "st-done" : s === "Played" ? "st-played" : s === "Playing" ? "st-playing" : s === "On hold" ? "st-hold" : s === "Dropped" ? "st-drop" : "st-other";
 const ratingTxt = r => r == null ? "–" : "♥ " + r;
 
-function journeyPage() {
-  const tabs = [["recap", "Recap"], ["timeline", "Timeline"], ["chains", "Chains"]];
-  const body = ui.jy === "timeline" ? timelineView() : ui.jy === "chains" ? chainsView() : recapView();
-  return `<div class="page" id="jyp"><h1>Journey</h1><div class="sub">Your gaming history</div>
-    <div class="tabs jy-tabs">${tabs.map(([k, t]) => `<button data-jy="${k}" class="${ui.jy === k ? "on" : ""}">${t}</button>`).join("")}</div>
-    ${body}</div>`;
-}
-
 // ----- Recap -----
 function jRange() {
   const n = new Date(), p = ui.jper;
@@ -953,14 +950,6 @@ function jRange() {
   if (p === "custom") { const a = pd(ui.jfrom), b = pd(ui.jto); return [a || new Date(0), b ? new Date(b.getTime() + 864e5) : new Date(8.64e15)]; }
   return [new Date(0), new Date(8.64e15)];
 }
-function weeksData(games, sess) {
-  const now = new Date(), w0 = weekStart(now);
-  const weeks = Array.from({ length: 12 }, (_, i) => { const d = new Date(w0); d.setDate(d.getDate() - 7 * (11 - i)); return { d, m: 0 }; });
-  const addTo = (start, minutes) => { const w = weeks.find(x => x.d.getTime() === weekStart(start).getTime()); if (w) w.m += minutes; };
-  sess.forEach(s => addTo(s.start, s.minutes));
-  games.filter(g => g.playing).forEach(g => addTo(g.playingSince, (now - new Date(g.playingSince)) / 60000));
-  return weeks;
-}
 function periodBar() {
   const chips = [["month", "This month"], ["year", "This year"], ["all", "All time"], ["custom", "Custom"]];
   return `<div class="jy-bar"><div class="chips">${chips.map(([k, t]) => `<button class="chip ${ui.jper === k ? "on" : ""}" data-per="${k}">${t}</button>`).join("")}</div>
@@ -968,64 +957,61 @@ function periodBar() {
 }
 function recapView() {
   const [a, b] = jRange(), all = ui.jper === "all", inR = d => !!d && d >= a && d < b;
-  const games = L.games.filter(g => !g.hidden), vis = new Set(games.map(g => g.name));
-  const ss = L.sessions.filter(s => vis.has(s.game) && inR(pd(s.start)));
-  const real = ss.filter(s => !s.checkin);
-  const checkins = ss.length - real.length;
-  const per = {};
-  if (all) games.forEach(g => { if (g.minutes > 0) per[g.name] = g.minutes; });   // all time also holds Steam time from before GhostPlay
-  else ss.forEach(s => per[s.game] = (per[s.game] || 0) + s.minutes);
-  const total = Object.values(per).reduce((x, y) => x + y, 0);
-  const topG = games.filter(g => per[g.name] > 0).sort((x, y) => per[y.name] - per[x.name])[0];
+  const linked = new Set(J.entries.filter(e => e.game).map(e => e.game));
+  const ss = L.sessions.filter(s => linked.has(s.game) && inR(pd(s.start)));
+  const real = ss.filter(s => !s.checkin), checkins = ss.length - real.length;
+  // Minutes per entry in the period. All time also holds hours from before tracking.
+  const per = new Map();
+  J.entries.forEach(e => {
+    const m = all ? e.minutes || 0
+      : e.game ? ss.filter(s => s.game === e.game).reduce((t, s) => t + s.minutes, 0)
+      : inR(pd(e.end)) || inR(pd(e.start)) ? (e.hoursBefore || 0) * 60 : 0;
+    if (m > 0) per.set(e.id, m);
+  });
+  const byMin = J.entries.filter(e => per.has(e.id)).sort((x, y) => per.get(y.id) - per.get(x.id));
+  const total = [...per.values()].reduce((x, y) => x + y, 0), topE = byMin[0];
   const longest = real.reduce((m, s) => !m || s.minutes > m.minutes ? s : m, null);
   const avg = real.length ? real.reduce((t, s) => t + s.minutes, 0) / real.length : 0;
   const when = e => pd(e.end) || pd(e.lastPlayed);
   const done = J.entries.filter(e => DONE.includes(e.status) && (all || inR(when(e))));
-  const active = J.entries.filter(e => all || (e.game ? per[e.game] > 0 : inR(pd(e.end)) || inR(pd(e.start))));
+  const active = J.entries.filter(e => all || per.has(e.id) || done.includes(e));
   const tagN = {};
   active.forEach(e => (e.tags || []).forEach(k => tagN[k] = (tagN[k] || 0) + 1));
   const topTag = Object.entries(tagN).sort((x, y) => y[1] - x[1] || tagLabel(x[0]).localeCompare(tagLabel(y[0])))[0];
   const rated = active.filter(e => e.rating != null);
   const avgRating = rated.length ? rated.reduce((t, e) => t + e.rating, 0) / rated.length : null;
-  const lg = longest && findGame(longest.game);
+  const coverOf = e => e ? (e.game ? findGame(e.game)?.cover : e.cover) : null;
+  const longE = longest && J.entries.find(e => e.game === longest.game);
 
-  const hc = (ic, label, val, sub, g, nm) => `<div class="hcard">${g?.cover ? `<div class="hbg" style="background-image:url('${esc(fileUrl(g.cover))}')"></div>` : ""}
+  const hc = (ic, label, val, sub, cover, nm) => `<div class="hcard">${cover ? `<div class="hbg" style="background-image:url('${esc(fileUrl(cover))}')"></div>` : ""}
     <div class="hk">${icon(ic, "sm")}${label}</div><div class="hv ${nm ? "nm" : ""}">${val}</div><div class="hs">${sub}</div></div>`;
   const hero = `<div class="hero-grid">
-    ${hc("clock", "Hours played", hours(total) + " h", `${Object.keys(per).length} game${Object.keys(per).length === 1 ? "" : "s"}`)}
+    ${hc("clock", "Hours played", hours(total) + " h", `${per.size} game${per.size === 1 ? "" : "s"}`)}
     ${hc("trophy", "Games completed", done.length, done.length ? esc(done.slice(0, 2).map(e => e.name).join(", ")) : "&nbsp;")}
-    ${hc("crown", "Top game", topG ? esc(topG.name) : "–", topG ? hours(per[topG.name]) + " h" : "&nbsp;", topG, true)}
-    ${hc("timer", "Longest session", longest ? dur(longest.minutes) : "–", longest ? esc(longest.game) : "&nbsp;", lg)}
+    ${hc("crown", "Top game", topE ? esc(topE.name) : "–", topE ? hours(per.get(topE.id)) + " h" : "&nbsp;", coverOf(topE), true)}
+    ${hc("timer", "Longest session", longest ? dur(longest.minutes) : "–", longest ? esc(longE?.name || longest.game) : "&nbsp;", coverOf(longE))}
     ${hc("tag", "Most-used tag", topTag ? esc(tagLabel(topTag[0])) : "–", topTag ? `${topTag[1]} game${topTag[1] === 1 ? "" : "s"}` : "&nbsp;", null, true)}
     ${hc("heart", "Average rating", avgRating == null ? "–" : "♥ " + (Math.round(avgRating * 10) / 10), rated.length ? `${rated.length} rated` : "&nbsp;")}
   </div>`;
 
-  const weeks = weeksData(games, L.sessions.filter(s => vis.has(s.game)));
-  const top = games.filter(g => per[g.name] > 0).sort((x, y) => per[y.name] - per[x.name]).slice(0, 8);
-  const maxTop = per[top[0]?.name] || 1;
-  const counts = L.statuses.map(s => ({ s, n: games.filter(g => (all || per[g.name] > 0) && statusOf(g) === s).length })).filter(x => x.n);
+  const top = byMin.slice(0, 8), maxTop = per.get(top[0]?.id) || 1;
+  const counts = L.statuses.map(s => ({ s, n: active.filter(e => e.status === s).length })).filter(x => x.n);
   const maxCount = Math.max(1, ...counts.map(x => x.n));
-  const playedN = Object.keys(per).length;
 
   return `${periodBar()}${hero}
     <div class="tiles">
       <div class="tile"><b>${real.length}</b><span>Sessions</span></div>
       <div class="tile"><b>${real.length ? dur(avg) : "–"}</b><span>Average session</span></div>
-      <div class="tile"><b>${playedN} / ${games.length}</b><span>Games played</span></div>
+      <div class="tile"><b>${per.size} / ${J.entries.length}</b><span>Games played</span></div>
     </div>
     ${checkins ? `<div class="jy-note">${checkins} check-in${checkins === 1 ? "" : "s"} under ${L.checkinMinutes} min not counted</div>` : ""}
-    <div class="card"><h3>Hours played per week</h3><div class="cap">Last 12 weeks · weeks start on Monday</div>
-      ${weekChart(weeks)}
-      <details class="tbl"><summary>Show as table</summary><table><tr><th>Week of</th><th class="num">Hours</th></tr>
-        ${weeks.map(w => `<tr><td>${dshort(w.d)}</td><td class="num">${hours(w.m)}</td></tr>`).join("")}</table></details>
-    </div>
     <div class="two">
       <div class="card"><h3>Most played</h3><div class="cap">Top ${top.length} by hours · click to open</div>
-        ${top.length ? top.map(g => `<div class="hbar link" data-name="${esc(g.name)}"><span class="nm">${esc(g.name)}</span>
-          <div class="track"><div class="fill" style="width:${(per[g.name] / maxTop * 100).toFixed(1)}%"></div></div>
-          <span class="val">${hours(per[g.name])} h</span></div>`).join("") : '<p class="muted">No play time yet.</p>'}
+        ${top.length ? top.map(e => `<div class="hbar link" data-j="${esc(e.id)}"><span class="nm">${esc(e.name)}</span>
+          <div class="track"><div class="fill" style="width:${(per.get(e.id) / maxTop * 100).toFixed(1)}%"></div></div>
+          <span class="val">${hours(per.get(e.id))} h</span></div>`).join("") : '<p class="muted">No play time in this period.</p>'}
       </div>
-      <div class="card"><h3>Games by status</h3><div class="cap">Number of games</div>
+      <div class="card"><h3>Games by status</h3><div class="cap">Journal games in this period</div>
         ${counts.map(x => `<div class="hbar"><span class="nm">${statusIcon(x.s)} ${esc(x.s)}</span>
           <div class="track"><div class="fill" style="width:${(x.n / maxCount * 100).toFixed(1)}%"></div></div>
           <span class="val">${x.n}</span></div>`).join("") || '<p class="muted">No games yet.</p>'}
@@ -1231,6 +1217,56 @@ new ResizeObserver(([e]) => {
 }).observe($("view"));
 let tlFresh = true;   // true: a new view starts at its own edge
 
+function statsPage() {
+  const games = L.games.filter(g => !g.hidden);
+  const names = new Set(games.map(g => g.name));
+  const sess = L.sessions.filter(s => names.has(s.game));
+  const total = games.reduce((s, g) => s + g.minutes, 0);
+  const played = games.filter(g => g.minutes > 0).length;
+  const real = sess.filter(s => !s.checkin), checkins = sess.length - real.length;   // check-ins count in hours only
+  const avg = real.length ? real.reduce((s, x) => s + x.minutes, 0) / real.length : 0;
+
+  // Hours per week, last 12 weeks (Monday start). The running session counts too.
+  const now = new Date(), w0 = weekStart(now);
+  const weeks = Array.from({ length: 12 }, (_, i) => { const d = new Date(w0); d.setDate(d.getDate() - 7 * (11 - i)); return { d, m: 0 }; });
+  const addTo = (start, minutes) => { const w = weeks.find(x => x.d.getTime() === weekStart(start).getTime()); if (w) w.m += minutes; };
+  sess.forEach(s => addTo(s.start, s.minutes));
+  games.filter(g => g.playing).forEach(g => addTo(g.playingSince, (now - new Date(g.playingSince)) / 60000));
+  const thisWeek = weeks[11].m;
+
+  const top = [...games].filter(g => g.minutes > 0).sort((a, b) => b.minutes - a.minutes).slice(0, 8);
+  const maxTop = top[0]?.minutes || 1;
+  const counts = L.statuses.map(s => ({ s, n: games.filter(g => statusOf(g) === s).length })).filter(x => x.n);
+  const maxCount = Math.max(1, ...counts.map(x => x.n));
+
+  return `<div class="page"><h1>Statistics</h1><div class="sub">All games except hidden ones</div>
+    <div class="tiles">
+      <div class="tile"><b>${hours(total)}</b><span>Total hours</span></div>
+      <div class="tile"><b>${hours(thisWeek)}</b><span>Hours this week</span></div>
+      <div class="tile"><b>${played} / ${games.length}</b><span>Games played</span></div>
+      <div class="tile"><b>${real.length}</b><span>Sessions</span></div>
+      <div class="tile"><b>${real.length ? dur(avg) : "–"}</b><span>Average session</span></div>
+    </div>
+    ${checkins ? `<div class="jy-note">${checkins} check-in${checkins === 1 ? "" : "s"} under ${L.checkinMinutes} min not counted as sessions</div>` : ""}
+    <div class="card"><h3>Hours played per week</h3><div class="cap">Last 12 weeks · weeks start on Monday</div>
+      ${weekChart(weeks)}
+      <details class="tbl"><summary>Show as table</summary><table><tr><th>Week of</th><th class="num">Hours</th></tr>
+        ${weeks.map(w => `<tr><td>${dshort(w.d)}</td><td class="num">${hours(w.m)}</td></tr>`).join("")}</table></details>
+    </div>
+    <div class="two">
+      <div class="card"><h3>Most played</h3><div class="cap">Top ${top.length} by total hours · click to open</div>
+        ${top.length ? top.map(g => `<div class="hbar link" data-name="${esc(g.name)}"><span class="nm">${esc(g.name)}</span>
+          <div class="track"><div class="fill" style="width:${(g.minutes / maxTop * 100).toFixed(1)}%"></div></div>
+          <span class="val">${hours(g.minutes)} h</span></div>`).join("") : '<p class="muted">No play time yet.</p>'}
+      </div>
+      <div class="card"><h3>Games by status</h3><div class="cap">Number of games</div>
+        ${counts.map(x => `<div class="hbar"><span class="nm">${statusIcon(x.s)} ${esc(x.s)}</span>
+          <div class="track"><div class="fill" style="width:${(x.n / maxCount * 100).toFixed(1)}%"></div></div>
+          <span class="val">${x.n}</span></div>`).join("")}
+      </div>
+    </div></div>`;
+}
+
 function weekChart(weeks) {
   const W = 760, H = 220, padL = 36, padB = 26, padT = 10, plotW = W - padL - 8, plotH = H - padB - padT;
   const maxH = Math.max(1, ...weeks.map(w => w.m / 60));
@@ -1310,13 +1346,20 @@ async function loadJournal() {
 }
 
 // ---------- list ----------
+// Journal tabs: everything here uses journal entries only.
 function journalPage() {
-  return `<div class="page" id="jp"><h1>Journal</h1><div class="sub" id="jSub"></div>
-    <div class="jbar"><div class="sbox">${icon("search", "sm")}<input class="in" id="jSearch" type="search" placeholder="Search your journal…" autocomplete="off" value="${esc(jText)}"></div>
+  const tabs = [["games", "Games"], ["timeline", "Timeline"], ["chains", "Chains"], ["recap", "Recap"]];
+  const body = ui.jy === "timeline" ? timelineView() : ui.jy === "chains" ? chainsView() : ui.jy === "recap" ? recapView() : gamesView();
+  return `<div class="page" id="jp"><h1>Journal</h1><div class="sub" id="jSub">Your gaming history</div>
+    <div class="tabs jy-tabs">${tabs.map(([k, t]) => `<button data-jy="${k}" class="${ui.jy === k ? "on" : ""}">${t}</button>`).join("")}</div>
+    ${body}</div>`;
+}
+function gamesView() {
+  return `<div class="jbar"><div class="sbox">${icon("search", "sm")}<input class="in" id="jSearch" type="search" placeholder="Search your journal…" autocomplete="off" value="${esc(jText)}"></div>
       <select class="ghost" id="jSort" title="Sort">${[["last", "Last played"], ["rating", "Rating"], ["name", "Name"]].map(([v, t]) =>
         `<option value="${v}" ${ui.jsort === v ? "selected" : ""}>${t}</option>`).join("")}</select>
       <button class="play small" data-jact="add">${icon("plus", "sm")}Add game</button></div>
-    <div id="jRows"></div></div>`;
+    <div id="jMiss"></div><div id="jRows"></div>`;
 }
 function jRow(e) {
   const tags = (e.tags || []).map(k => `<span class="tag">${esc(tagLabel(k))}</span>`).join("");
@@ -1329,8 +1372,18 @@ function jRow(e) {
     <div class="jm"><b>${e.minutes ? hours(e.minutes) + " h" : "–"}</b>${e.lastPlayed ? esc(lastTxt(e.lastPlayed)) : "No play date"}</div>
   </div>`;
 }
+// Played library games with no entry: a quiet hint, never added on their own.
+function renderMissing() {
+  const linked = new Set(J.entries.map(e => e.game).filter(Boolean));
+  const miss = L.games.filter(g => !g.hidden && g.minutes > 0 && !linked.has(g.name)).sort((a, b) => b.minutes - a.minutes);
+  $("jMiss").innerHTML = !miss.length ? "" : `<div class="jmiss">
+    <button class="jmiss-head" data-jact="miss">${icon(ui.jmiss ? "chevron-down" : "chevron-right", "sm")}${miss.length} game${miss.length === 1 ? "" : "s"} you played ${miss.length === 1 ? "is" : "are"} not in your journal</button>
+    ${ui.jmiss ? miss.map(g => `<div class="item jmrow">${art(g, "thumb")}<div class="t"><div class="n">${esc(g.name)}</div><div class="h">${hours(g.minutes)} h · ${esc(statusOf(g))}</div></div>
+      <button class="ghost sm" data-jadd="${esc(g.name)}">${icon("plus", "sm")}Add</button></div>`).join("") : ""}</div>`;
+}
 function renderJRows() {
   if (!$("jRows")) return;
+  renderMissing();
   const q = jText.trim().toLowerCase();
   const hit = e => !q || [e.name, ...(e.platforms || []), ...(e.tags || []).map(tagLabel)].some(x => x.toLowerCase().includes(q));
   const by = {
@@ -1350,6 +1403,8 @@ $("view").addEventListener("input", e => { if (e.target.id === "jSearch") { jTex
 $("view").addEventListener("change", e => { if (e.target.id === "jSort") { ui.jsort = e.target.value; saveUi(); renderJRows(); } });
 $("view").addEventListener("click", e => {
   const add = e.target.closest("[data-jact=add]"); if (add) return openEditor(null);
+  if (e.target.closest("[data-jact=miss]")) { ui.jmiss = !ui.jmiss; saveUi(); return renderMissing(); }
+  const ja = e.target.closest("[data-jadd]"); if (ja) return openEditor(null, { name: ja.dataset.jadd, game: ja.dataset.jadd });
   const row = e.target.closest("[data-j]"); if (row) openEditor(row.dataset.j);
 });
 
@@ -1511,7 +1566,7 @@ function drawEditor() {
         <div class="fld"><label for="edHours">${linked ? "Hours before GhostPlay" : "Hours"}</label><input class="in" type="number" min="0" step="0.5" id="edHours" data-f="hoursBefore" value="${e.hoursBefore ?? ""}"></div>
       </div>
       <div class="fld"><div style="display: flex; align-items: center; gap: 6px"><label class="check" style="margin:0"><input type="checkbox" data-f="fromOn" ${edFrom ? "checked" : ""}> Another game got me into this one</label>
-        <span class="src-row" data-tip="${esc("<b>Came from</b>Pick the game that made you start this one. Journey → Chains shows the path.")}"><span class="src">${icon("info", "sm")}</span></span></div>
+        <span class="src-row" data-tip="${esc("<b>Came from</b>Pick the game that made you start this one. Journal → Chains shows the path.")}"><span class="src">${icon("info", "sm")}</span></span></div>
         ${edFrom ? `<select class="in" id="edFrom" data-f="cameFrom" aria-label="Came from">${opt("", "Pick a game…", !e.cameFrom)}${others.map(x => opt(x.id, x.name, x.id === e.cameFrom)).join("")}</select>` : ""}</div>
     </div></div>
     <div class="btns">${e.id ? `<button class="ghost sp" data-jx="delete">${icon("trash-2", "sm")}Delete</button>` : ""}
