@@ -316,11 +316,9 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hbar .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
   .hbar:hover .fill { filter: brightness(1.15); }
   .hbar.link { cursor: pointer; }
-  .playhint { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 13px; color: var(--muted); }
-  .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
-  .linkbtn:hover { text-decoration: underline; }
-  .playhint .icon-btn { width: 24px; height: 24px; padding: 0; border: 0; background: none; color: var(--muted); }
-  .playhint .icon-btn:hover { color: var(--text); }
+  .playhint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; color: var(--muted); }
+  .playhint span { margin-right: 4px; }
+  .playhint .ghost.sm { height: 30px; padding: 0 12px; gap: 6px; }
   .mp-more { margin-top: 10px; width: 100%; justify-content: center; }
   .mp .cap { margin-bottom: 12px; color: var(--muted); font-size: 12px; font-weight: 400; }
   .mplist { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 12px; margin-bottom: 18px; }
@@ -919,8 +917,9 @@ function detail(g) {
             ${g.firstPlayed ? `<div class="stat"><div class="v">${new Date(g.firstPlayed).toLocaleDateString(undefined, { dateStyle: "medium" })}</div><div class="k">First played</div></div>` : ""}
           </div>
           ${["Backlog", "Plan to play"].includes(statusOf(g)) && g.minutes >= L.checkinMinutes && !(ui.noPlayHint || []).includes(g.name) && !g.playing
-            ? `<div class="playhint">You played ${hours(g.minutes)} h<button class="linkbtn" data-act="set-playing">Set to Playing</button>
-               <button class="ghost icon-btn sm" data-act="hint-x" title="Hide this hint">${icon("x", "sm")}</button></div>` : ""}
+            ? `<div class="playhint"><span>You played this game, but it is still in ${esc(statusOf(g))}.</span>
+               <button class="ghost sm" data-act="set-playing">${icon("play", "sm")}Set to Playing</button>
+               <button class="ghost sm" data-act="hint-x">Dismiss</button></div>` : ""}
         </div>
       </div>
       <div class="cols">
