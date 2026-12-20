@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.5.1",
+    "date": "2026-12-20",
+    "title": "Cleaner Recap",
+    "items": [
+      "Recap no longer shows the Games by status card. It repeated the Completed card and showed today's status for older periods.",
+      "Most played in Recap now uses the full width."
+    ]
+  },
+  {
     "version": "0.5.0",
     "date": "2026-12-20",
     "title": "Game journal",
