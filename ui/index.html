@@ -369,7 +369,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .nav button .cnt { margin-left: auto; font-size: 11px; font-weight: 700; line-height: 18px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: var(--bg); }
   .in { width: 100%; background-color: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; outline: none; color: var(--text); color-scheme: dark; }
   .in:focus { border-color: var(--muted); }
-  textarea.in { resize: vertical; min-height: 72px; line-height: 1.5; user-select: text; }
+  textarea.in { resize: vertical; min-height: 64px; font: inherit; line-height: 1.5; user-select: text; }
   .jbar { display: flex; gap: 10px; margin-bottom: 12px; }
   .jbar .sbox { flex: 1; }
   .jbar .in { padding-top: 10px; padding-bottom: 10px; }
@@ -424,7 +424,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .tgs { max-height: 300px; overflow-y: auto; }
   .trow .tnm { overflow-wrap: anywhere; }
   .trow .in { padding: 6px 10px; }
-  .ghost.sm { padding: 6px 10px; font-size: 13px; }
+  .ghost.sm { height: 36px; padding-top: 0; padding-bottom: 0; font-size: 13px; }
 
   @media (max-width: 1000px) { .cols, .two { grid-template-columns: 1fr; } body { grid-template-columns: min(var(--side-w, 290px), 260px) 1fr; } }
 </style>
@@ -963,7 +963,7 @@ function renderJRows() {
   $("jSub").textContent = `${J.entries.length} game${J.entries.length === 1 ? "" : "s"}${review ? ` · ${review} to review` : ""}`;
   $("jRows").innerHTML = list.map(jRow).join("") || `<div class="empty"><div>${icon("ghost", "lg")}
     <p>${J.entries.length ? "No games match your search." : "No games in your journal yet."}</p>
-    ${J.entries.length ? "" : `<p class="muted">Add any game you played, also on a console.</p><div class="empty-btns"><button class="play small" data-jact="add">${icon("plus", "sm")}Add game</button></div>`}</div></div>`;
+    ${J.entries.length ? "" : `<p class="muted">Add any game you played, also on a console.</p>`}</div></div>`;
 }
 ui.jsort ??= "last";
 $("view").addEventListener("input", e => { if (e.target.id === "jSearch") { jText = e.target.value; renderJRows(); } });
@@ -996,7 +996,7 @@ function makeHearts(host, st) {
 }
 
 // ---------- tag combobox ----------
-let cmenu = null;
+let cmenu = null, cbind = null;   // the open menu and the box it belongs to
 const killMenu = () => { cmenu?.remove(); cmenu = null; };
 // st = { tags: [keys], news: { key: label } }. New labels go to the back end as newTags.
 function makeCombo(host, st) {
@@ -1024,7 +1024,7 @@ function makeCombo(host, st) {
     if (act === 0 && items.at(-1).add) act = items.length - 1;
     if (!cmenu) { cmenu = document.createElement("div"); cmenu.className = "dd-menu"; cmenu.setAttribute("role", "listbox"); document.body.appendChild(cmenu); }
     cmenu.innerHTML = items.map((t, i) => t.add
-      ? `<button type="button" class="add ${i === act ? "act" : ""}" data-i="${i}">${icon("plus", "sm")}Add “${esc(t.label)}”</button>`
+      ? `<button type="button" class="add ${i === act ? "act" : ""}" data-i="${i}"><span>${icon("plus", "sm")} Add “${esc(t.label)}”</span></button>`
       : `<button type="button" class="${i === act ? "act" : ""}" data-i="${i}">${esc(t.label)}<span class="muted">${tagUse(t.key) || ""}</span></button>`).join("");
     const r = box.getBoundingClientRect();
     cmenu.style.minWidth = r.width + "px";
@@ -1055,18 +1055,21 @@ function makeCombo(host, st) {
     if (b) { const k = b.closest(".tag").dataset.k; st.tags = st.tags.filter(x => x !== k); delete st.news[k]; drawChips(); e.preventDefault(); }
     else if (e.target !== input) { e.preventDefault(); input.focus(); }
   });
-  document.addEventListener("mousedown", e => { if (cmenu && !cmenu.contains(e.target) && e.target !== input) killMenu(); }, { capture: true });
-  // Pick with the mouse. mousedown keeps the focus in the box.
-  document.addEventListener("mousedown", e => {
-    const b = e.target.closest?.(".dd-menu button[data-i]");
-    if (b && cmenu?.contains(b) && input.isConnected) { e.preventDefault(); pick(items[+b.dataset.i]); }
-  }, { capture: true, signal: AbortSignal.timeout(36e5) });
+  cbind = { input, pick: i => pick(items[i]) };
   drawChips();
 }
 
+// A click on a menu row keeps the focus in the box. A click elsewhere closes the menu.
+document.addEventListener("mousedown", e => {
+  if (!cmenu) return;
+  const b = e.target.closest?.(".dd-menu button[data-i]");
+  if (b && cmenu.contains(b)) { e.preventDefault(); cbind.pick(+b.dataset.i); }
+  else if (!cmenu.contains(e.target) && e.target !== cbind?.input) killMenu();
+}, true);
+
 // ---------- entry editor ----------
 let ed = null;   // the open entry: a copy of the saved one, plus news (new tags)
-const DERIVED = ["minutes", "firstPlayed", "lastPlayed", "news", "origReview"];
+const DERIVED = ["minutes", "firstPlayed", "lastPlayed", "news", "origReview", "origStatus"];
 function entryBody(e, over = {}) {
   const b = { ...e, ...over };
   b.newTags = b.tags.filter(k => b.news?.[k]).map(k => b.news[k]);
