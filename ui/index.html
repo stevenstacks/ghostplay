@@ -322,7 +322,9 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .jy-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
   .jy-bar .in { width: auto; padding: 4px 10px; font-size: 13px; }
   .jy-bar .sp { flex: 1; }
-  .chips .chip.sq { padding: 4px 8px; }
+  /* One arrow style for period steps and timeline scroll. */
+  .chips .chip.sq, .tl-go { width: 28px; height: 28px; padding: 0; }
+  .chip.sq .i, .tl-go .i { width: 14px; height: 14px; vertical-align: 0; }
   #jyp .tiles, #jyp .card { margin-bottom: 12px; }
   #jyp .two { gap: 12px; }
   .hero-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
@@ -356,9 +358,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .tl-scroll::-webkit-scrollbar { height: 10px; }
   .tl-scroll::-webkit-scrollbar-track { background: var(--panel2); border-radius: 10px; }
   .tl-scroll::-webkit-scrollbar-thumb { background: var(--muted); }
-  .tl-go { position: absolute; top: 50%; z-index: 2; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 50%; display: none; place-items: center;
-           background: var(--panel); border: 1px solid var(--line); color: var(--text); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
-  .tl-go:hover { border-color: var(--accent); color: var(--accent); }
+  .tl-go { position: absolute; top: 50%; z-index: 2; transform: translateY(-50%); display: none; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
   .tl-go.l { left: 6px; } .tl-go.r { right: 6px; }
   .tl-wrap.left .tl-go.l, .tl-wrap.right .tl-go.r { display: grid; }
   .tl-wrap::before, .tl-wrap::after { content: ""; position: absolute; top: 0; bottom: 0; width: 26px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .15s; }
@@ -1136,14 +1136,14 @@ function timelineView() {
   const wEnd = new Date(ui.tweek + 6 * 864e5), wk = new Date(ui.tweek);
   const navTxt = ui.tz === "year" ? ui.tyear : ui.tz === "month" ? MONTHS[ui.tmonth] + " " + ui.tyear
     : `${MONTHS[wk.getMonth()]} ${wk.getDate()} – ${wEnd.getMonth() === wk.getMonth() ? "" : MONTHS[wEnd.getMonth()] + " "}${wEnd.getDate()}`;
-  const nav = ui.tz === "all" ? "" : `<div class="chips"><button class="chip sq" data-tnav="-1" aria-label="Previous">‹</button>
+  const nav = ui.tz === "all" ? "" : `<div class="chips"><button class="chip sq" data-tnav="-1" aria-label="Previous">${icon("chevron-left", "sm")}</button>
     <span style="min-width:${ui.tz === "year" ? 40 : 76}px;text-align:center">${navTxt}</span>
-    <button class="chip sq" data-tnav="1" aria-label="Next">›</button></div>`;
+    <button class="chip sq" data-tnav="1" aria-label="Next">${icon("chevron-right", "sm")}</button></div>`;
   const leg = [["st-done", "Completed / Beaten"], ["st-played", "Played"], ["st-playing", "Playing"], ["st-hold", "On hold"], ["st-drop", "Dropped"], ["st-other", "Other"]];
   return `<div class="jy-bar"><div class="chips">${zoom.map(([k, t]) => `<button class="chip ${ui.tz === k ? "on" : ""}" data-tz="${k}">${t}</button>`).join("")}</div>${nav}</div>
     <div class="card">${rows.length ? `<div class="tl"><div class="tl-labels">${rows.map(label).join("")}</div>
-      <div class="tl-wrap"><button class="tl-go l" data-tgo="-1" aria-label="Scroll left">${icon("chevron-left", "sm")}</button>
-        <div class="tl-scroll" data-end="${scrolls ? 1 : ""}" data-now="${now >= r0 && now < r1 ? Math.round(x(now)) : ""}">${g}</div><button class="tl-go r" data-tgo="1" aria-label="Scroll right">${icon("chevron-right", "sm")}</button></div></div>`
+      <div class="tl-wrap"><button class="chip tl-go l" data-tgo="-1" aria-label="Scroll left">${icon("chevron-left", "sm")}</button>
+        <div class="tl-scroll" data-end="${scrolls ? 1 : ""}" data-now="${now >= r0 && now < r1 ? Math.round(x(now)) : ""}">${g}</div><button class="chip tl-go r" data-tgo="1" aria-label="Scroll right">${icon("chevron-right", "sm")}</button></div></div>`
       : `<p class="muted" style="margin:0">No games played in this ${ui.tz === "all" ? "year" : ui.tz}.</p>`}
       <div class="tl-leg">${leg.map(([c, t]) => `<span><svg viewBox="0 0 12 12"><rect class="${c}" x="1" y="1" width="10" height="10" rx="3"/></svg>${t}${c === "st-done" ? icon("trophy", "sm") : ""}</span>`).join("")}</div>
       ${undated.length ? `<div class="nodates"><span>No dates:</span>${undated.map(r => `<button class="chip" data-j="${esc(r.e.id)}">${esc(r.e.name)}</button>`).join("")}</div>` : ""}</div>`;
