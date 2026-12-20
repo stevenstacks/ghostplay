@@ -1089,7 +1089,10 @@ function tlRows() {
       segs = [...days.values()].sort((x, y) => x.a - y.a);
       // Steam keeps no history: your start date and Steam's last play fill the gap.
       let a = segs[0]?.a, b = segs.at(-1)?.b;
-      const steamLast = pd(findGame(e.game)?.lastPlayed), endDay = e0 && new Date(e0.getTime() + 864e5);
+      const endDay = e0 && new Date(e0.getTime() + 864e5), mine = L.sessions.filter(s => s.game === e.game);
+      // Steam's last play counts only when GhostPlay did not see it (a check-in is also a "last play").
+      let steamLast = e0 ? null : pd(findGame(e.game)?.lastPlayed);
+      if (steamLast && mine.some(s => Math.abs((pd(s.end) || 0) - steamLast) < 6 * 36e5)) steamLast = null;
       if (s0 && (!a || s0 < a)) a = s0;
       if (endDay && (!b || endDay > b)) b = endDay;
       if (steamLast && (!b || steamLast > b)) b = steamLast;
