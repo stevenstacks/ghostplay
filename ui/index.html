@@ -336,13 +336,15 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .chip.sq .i, .tl-go .i { width: 14px; height: 14px; vertical-align: 0; }
   #jp .tiles, #jp .card { margin-bottom: 12px; }
   #jp .two { gap: 12px; }
-  .hero-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .hero-grid { display: grid; gap: 12px; margin-bottom: 12px; }
+  .hero-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hero-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hcard { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
            display: flex; flex-direction: column; gap: 8px; }
   .hcard > * { position: relative; }
   .hcard .hbg { position: absolute; top: 0; right: 0; bottom: 0; width: 60%; background-size: cover; background-position: center 25%; opacity: .5; }
   .hcard .hbg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--panel), transparent); }
-  .hk { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .hk { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
   .hv { font-size: 28px; line-height: 31px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hv.nm { font-size: 20px; }
   .hs { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 18px; }
@@ -1004,13 +1006,14 @@ function recapView() {
 
   const hc = (ic, label, val, sub, cover, nm) => `<div class="hcard">${cover ? `<div class="hbg" style="background-image:url('${esc(fileUrl(cover))}')"></div>` : ""}
     <div class="hk">${icon(ic, "sm")}${label}</div><div class="hv ${nm ? "nm" : ""}">${val}</div><div class="hs">${sub}</div></div>`;
-  const hero = `<div class="hero-grid">
+  const hero = `<div class="hero-grid four">
     ${hc("clock", "Hours played", hours(total) + " h", `${per.size} game${per.size === 1 ? "" : "s"}`)}
-    ${hc("trophy", "Games completed", done.length, { month: "This month", year: "This year", all: "All time" }[ui.jper] || "In this range")}
-    ${hc("crown", "Top game", topE ? esc(topE.name) : "–", topE ? hours(per.get(topE.id)) + " h" : "&nbsp;", coverOf(topE), true)}
-    ${hc("timer", "Longest session", longest ? dur(longest.minutes) : "–", longest ? esc(longE?.name || longest.game) : "&nbsp;", coverOf(longE))}
+    ${hc("trophy", "Completed", done.length, { month: "This month", year: "This year", all: "All time" }[ui.jper] || "In this range")}
     ${hc("tag", "Most-used tag", topTag ? esc(tagLabel(topTag[0])) : "–", topTag ? `${topTag[1]} game${topTag[1] === 1 ? "" : "s"}` : "&nbsp;", null, true)}
     ${hc("heart", "Average rating", avgRating == null ? "–" : "♥ " + (Math.round(avgRating * 10) / 10), rated.length ? `${rated.length} rated` : "&nbsp;")}
+  </div><div class="hero-grid two">
+    ${hc("crown", "Top game", topE ? esc(topE.name) : "–", topE ? hours(per.get(topE.id)) + " h" : "&nbsp;", coverOf(topE), true)}
+    ${hc("timer", "Longest session", longest ? dur(longest.minutes) : "–", longest ? esc(longE?.name || longest.game) : "&nbsp;", coverOf(longE))}
   </div>`;
 
   const counts = L.statuses.map(s => ({ s, n: active.filter(e => e.status === s).length })).filter(x => x.n);
@@ -1020,7 +1023,6 @@ function recapView() {
     <div class="tiles">
       <div class="tile"><b>${real.length}</b><span>Sessions</span></div>
       <div class="tile"><b>${real.length ? dur(avg) : "–"}</b><span>Average session</span></div>
-      <div class="tile"><b>${per.size} / ${J.entries.length}</b><span>Games played</span></div>
     </div>
     ${checkins ? `<div class="jy-note">${checkins} check-in${checkins === 1 ? "" : "s"} under ${L.checkinMinutes} min not counted</div>` : ""}
     <div class="two">
