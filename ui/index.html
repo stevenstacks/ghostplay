@@ -1067,35 +1067,23 @@ const TL_SHOW = { year: [3, 6, 12], all: [12, 24, 48], month: [10, 15, 31], week
 const tlCols = (avail, n) => Math.min(n, TL_SHOW[ui.tz][avail < 500 ? 0 : avail < 900 ? 1 : 2]);
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString(undefined, { month: "short" }));
 function tlRows() {
-  const now = new Date();
+  const now = new Date(), day = d => d.toDateString();
   return J.entries.map(e => {
-    let segs = [], dot = null;
     const s0 = pd(e.start), e0 = pd(e.end);
-    const bar = (x, y) => [{ a: x, b: new Date(y.getTime() + 864e5), full: true }];   // the end day counts fully
-    if (e.game) {
-      const days = new Map();
-      L.sessions.filter(s => s.game === e.game && !s.checkin).forEach(s => {
-        const k = s.start.slice(0, 10), f = pd(s.start), t = pd(s.end) || f, o = days.get(k);
-        if (!o) days.set(k, { a: f, b: t, m: s.minutes });
-        else { if (f < o.a) o.a = f; if (t > o.b) o.b = t; o.m += s.minutes; }
-      });
-      segs = [...days.values()].sort((x, y) => x.a - y.a);
-      // Steam keeps no history: your start date and Steam's last play fill the gap.
-      let a = segs[0]?.a, b = segs.at(-1)?.b;
-      const endDay = e0 && new Date(e0.getTime() + 864e5), mine = L.sessions.filter(s => s.game === e.game);
-      // Steam's last play counts only when GhostPlay did not see it (a check-in is also a "last play").
-      let steamLast = e0 ? null : pd(findGame(e.game)?.lastPlayed);
-      if (steamLast && mine.some(s => Math.abs((pd(s.end) || 0) - steamLast) < 6 * 36e5)) steamLast = null;
-      if (s0 && (!a || s0 < a)) a = s0;
-      if (endDay && (!b || endDay > b)) b = endDay;
-      if (steamLast && (!b || steamLast > b)) b = steamLast;
-      segs = a && b && b - a > 864e5 / 2 ? [{ a, b, full: !!endDay && +b === +endDay }] : [];
-      if (!segs.length) dot = a || b || pd(e.lastPlayed);
-    } else if (s0 && e0) segs = bar(s0, e0);
-    else if (e0) dot = e0;
-    else if (s0) { if (e.status === "Playing") segs = [{ a: s0, b: now, m: null }]; else dot = s0; }
-    const a = segs.length ? segs[0].a : dot, b = segs.length ? segs[segs.length - 1].b : dot;
-    return { e, segs, dot, a, b };
+    // A game shows only with both dates, or sessions on more than one day.
+    let a = s0 && e0 ? s0 : null, b = a ? new Date(e0.getTime() + 864e5) : null, full = !!b;
+    const mine = e.game ? L.sessions.filter(s => s.game === e.game && !s.checkin) : [];
+    if (mine.length) {
+      const f = new Date(Math.min(...mine.map(s => pd(s.start)))), l = new Date(Math.max(...mine.map(s => pd(s.end) || pd(s.start))));
+      if (a || day(f) !== day(l)) {
+        if (!a || f < a) a = f;
+        if (!b || l > b) { b = l; full = false; }
+        if (s0 && s0 < a) a = s0;
+      }
+    }
+    if (!a && s0 && e.status === "Playing") { a = s0; b = now; full = false; }
+    const segs = a ? [{ a, b, full }] : [];
+    return { e, segs, dot: null, a, b };
   });
 }
 function tlRange(rows) {
@@ -1187,7 +1175,7 @@ function timelineView() {
         <div class="tl-scroll" data-end="${scrolls ? 1 : ""}" data-now="${now >= r0 && now < r1 ? Math.round(x(now)) : ""}">${g}</div><button class="chip tl-go r" data-tgo="1" aria-label="Scroll right">${icon("chevron-right", "sm")}</button></div></div>`
       : `<p class="muted" style="margin:0">No games played in this ${ui.tz === "all" ? "year" : ui.tz}.</p>`}
       <div class="tl-leg">${leg.map(([c, t]) => `<span><svg viewBox="0 0 12 12"><rect class="${c}" x="1" y="1" width="10" height="10" rx="3"/></svg>${t}${c === "st-done" ? icon("trophy", "sm") : ""}</span>`).join("")}</div>
-      ${undated.length ? `<div class="nodates"><span>No dates:</span>${undated.map(r => `<button class="chip" data-j="${esc(r.e.id)}">${esc(r.e.name)}</button>`).join("")}</div>` : ""}</div>`;
+      ${undated.length ? `<div class="nodates"><span title="Add a start and end date to show a game here">Not on timeline:</span>${undated.map(r => `<button class="chip" data-j="${esc(r.e.id)}">${esc(r.e.name)}</button>`).join("")}</div>` : ""}</div>`;
 }
 
 
