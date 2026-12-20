@@ -353,11 +353,11 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hist .hcol i.zero { background: var(--grid); }
   .hist .hcol:hover i { filter: brightness(1.15); }
   .tl { display: flex; align-items: flex-start; }
-  .tl-labels { flex: none; width: 140px; padding-top: 36px; padding-right: 8px; }
-  .tl-l { height: 40px; display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
+  .tl-labels { flex: none; width: 220px; padding-top: 36px; padding-right: 12px; }
+  .tl-l { height: 56px; display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
   .tl-l:hover .tl-n { color: var(--accent2); }
-  .tl-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
-  .tlc { flex: none; position: relative; width: 20px; height: 28px; border-radius: 4px; overflow: hidden; display: grid; place-items: center; font-size: 9px; font-weight: 700; color: var(--bg); }
+  .tl-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  .tlc { flex: none; position: relative; width: 28px; height: 42px; border-radius: 4px; overflow: hidden; display: grid; place-items: center; font-size: 9px; font-weight: 700; color: var(--bg); }
   .tlc img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .tlc.ph { background: var(--sel); color: var(--muted); }
   .tlc .i, .chcover .i { width: 14px; height: 14px; }
@@ -382,7 +382,6 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .tl-today { stroke: var(--accent2); stroke-width: 1; stroke-dasharray: 3 3; }
   svg text.tl-tt { fill: var(--accent2); font-weight: 600; }
   svg text.tl-r { fill: var(--text); pointer-events: none; }
-  .tl-span { stroke-width: 2; opacity: .35; stroke-linecap: round; }
   .st-done { fill: var(--st-done); stroke: var(--st-done); } .st-played { fill: var(--st-played); stroke: var(--st-played); }
   .st-playing { fill: var(--st-playing); stroke: var(--st-playing); } .st-hold { fill: var(--st-hold); stroke: var(--st-hold); }
   .st-drop { fill: var(--panel); stroke: var(--st-dropped); stroke-width: 1.5; } .st-other { fill: var(--st-other); stroke: var(--st-other); }
@@ -1060,9 +1059,9 @@ function beyondCard(all, inR) {
 }
 
 // ----- Timeline -----
-const TL_ROW = 40, TL_HEAD = 36;
+const TL_ROW = 56, TL_HEAD = 36;
 // Visible columns for small, medium and XL charts; the rest scrolls.
-const TL_SHOW = { year: [3, 6, 12], all: [12, 24, 48], month: [10, 15, 31], week: [7, 7, 7] }, TL_LABELS = 140;
+const TL_SHOW = { year: [3, 6, 12], all: [12, 24, 48], month: [10, 15, 31], week: [7, 7, 7] }, TL_LABELS = 220;
 const tlCols = (avail, n) => Math.min(n, TL_SHOW[ui.tz][avail < 500 ? 0 : avail < 900 ? 1 : 2]);
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 1).toLocaleDateString(undefined, { month: "short" }));
 function tlRows() {
@@ -1096,6 +1095,12 @@ function tlRange(rows) {
 }
 const WDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 function tlAvail() { return Math.max(240, $("view").clientWidth - 80 - 42 - TL_LABELS); }   // page and card padding
+function tlTip(r) {
+  const e = r.e, now = new Date(), lastEnd = r.segs.length ? r.segs[r.segs.length - 1].b : r.dot;
+  const f = r.segs.length ? r.segs[0].a : r.dot, l = r.segs.at(-1)?.full ? new Date(lastEnd - 864e5) : lastEnd;
+  const tip = `<b>${esc(e.name)}</b>${esc(e.status || "")}${e.status ? " · " : ""}${f.toLocaleDateString(undefined, { dateStyle: "medium" })}${+f === +l ? "" : " – " + new Date(Math.min(l, now)).toLocaleDateString(undefined, { dateStyle: "medium" })}${e.minutes ? " · " + hours(e.minutes) + " h" : ""}${e.rating != null ? " · ♥ " + e.rating : ""}`;
+  return tip;
+}
 function timelineView() {
   if (!J.entries.length) return `<div class="card"><div class="empty" style="height:auto;padding:24px">${icon("ghost", "lg")}
     <p>No games in your journal yet.</p><p class="muted">Add a game in the Journal tab to see it here.</p></div></div>`;
@@ -1129,12 +1134,16 @@ function timelineView() {
   });
   rows.forEach((r, i) => {
     const e = r.e, cls = stClass(e.status), y = cy(i), done = DONE.includes(e.status);
+    g += `<rect class="tl-row" x="0" y="${TL_HEAD + i * TL_ROW}" width="${W}" height="${TL_ROW}" data-j="${esc(e.id)}" data-tip="${esc(tlTip(r))}"/>`;
     g += `<line class="tl-gl" x1="0" x2="${W}" y1="${TL_HEAD + (i + 1) * TL_ROW}" y2="${TL_HEAD + (i + 1) * TL_ROW}"/>`;
     const vis = r.segs.filter(s => s.b >= r0 && s.a < r1);
-    if (vis.length > 1) g += `<line class="tl-span ${cls}" x1="${x(vis[0].b)}" x2="${x(vis[vis.length - 1].a)}" y1="${y}" y2="${y}"/>`;
+    // One even bar from first to last play: session gaps add noise.
     let end = 0, start = W;
-    vis.forEach(s => { const xa = x(s.a), xb = Math.max(xa + 4, x(s.b)); g += `<rect class="tl-seg ${cls}" x="${xa}" y="${y - 7}" width="${Math.min(xb, W) - xa}" height="14" rx="4"/>`; end = Math.max(end, Math.min(xb, W)); start = Math.min(start, xa); });
-    if (r.dot && r.dot >= r0 && r.dot < r1) { const px = x(r.dot); g += `<circle class="tl-seg ${cls}" cx="${px}" cy="${y}" r="5"/>`; end = px + 5; start = px - 5; }
+    if (vis.length) {
+      const xa = x(vis[0].a), xb = Math.min(W, Math.max(xa + 8, x(vis.at(-1).b)));
+      g += `<rect class="tl-seg ${cls}" x="${xa}" y="${y - 9}" width="${xb - xa}" height="18" rx="6"/>`; start = xa; end = xb;
+    }
+    if (r.dot && r.dot >= r0 && r.dot < r1) { const px = x(r.dot); g += `<circle class="tl-seg ${cls}" cx="${px}" cy="${y}" r="7"/>`; end = px + 7; start = px - 7; }
     const lastEnd = r.segs.length ? r.segs[r.segs.length - 1].b : r.dot;
     let tx = end + 6;
     if (done && lastEnd < r1) { g += `<svg class="i tl-tr" x="${end + 4}" y="${y - 7}" width="14" height="14" viewBox="0 0 24 24">${ICONS.trophy}</svg>`; tx = end + 24; }
@@ -1142,9 +1151,6 @@ function timelineView() {
       const fits = tx + 40 <= W || start < 48;   // left of the bar only if there is room
       g += `<text class="tl-r" x="${fits ? tx : start - 6}" y="${y + 4}" text-anchor="${fits ? "start" : "end"}">♥ ${e.rating}</text>`;
     }
-    const f = r.segs.length ? r.segs[0].a : r.dot, l = r.segs.at(-1)?.full ? new Date(lastEnd - 864e5) : lastEnd;
-    const tip = `<b>${esc(e.name)}</b>${esc(e.status || "")}${e.status ? " · " : ""}${f.toLocaleDateString(undefined, { dateStyle: "medium" })}${+f === +l ? "" : " – " + new Date(Math.min(l, now)).toLocaleDateString(undefined, { dateStyle: "medium" })}${e.minutes ? " · " + hours(e.minutes) + " h" : ""}${e.rating != null ? " · ♥ " + e.rating : ""}`;
-    g += `<rect class="tl-row" x="0" y="${TL_HEAD + i * TL_ROW}" width="${W}" height="${TL_ROW}" data-j="${esc(e.id)}" data-tip="${esc(tip)}"/>`;
   });
   if (now >= r0 && now < r1) {
     const tx = x(now);
