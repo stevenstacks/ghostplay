@@ -775,7 +775,7 @@ function confirmBox(title, html, yes, onYes) {
     const b = e.target.closest("[data-rm]");
     if (!b && e.target !== box) return;
     if (b?.dataset.rm !== "yes") { box.hidden = true; return; }
-    b.disabled = true;
+    b.disabled = true; b.innerHTML = icon("loader", "spin") + esc(yes) + "…";
     try { await onYes(); } catch (err) { toast("Error: " + err.message); }
     box.hidden = true;
   };
@@ -801,13 +801,15 @@ function askUninstall(g) {
     </ul>`, "Open Steam", async () => { await api("/api/uninstall", { name: g.name }); toast("Confirm the uninstall in Steam."); });
   confirmBox("Uninstall?", `<p class="game">${esc(g.name)}</p>
     <ul>
-      <li>GhostPlay moves this folder to the <b>Recycle Bin</b>:<br><code>${esc(g.folder)}</code></li>
+      ${g.uninstaller ? `<li>GhostPlay runs the game's <b>own uninstaller</b>. It deletes the game files and removes its shortcuts and its entry in Windows Apps. Windows may ask for admin rights.</li>
+      <li>Files the uninstaller leaves in the folder go to the <b>Recycle Bin</b>:<br><code>${esc(g.folder)}</code></li>`
+        : `<li>GhostPlay moves this folder to the <b>Recycle Bin</b>:<br><code>${esc(g.folder)}</code></li>`}
       <li>${g.minutes ? `GhostPlay <b>keeps</b> the play history (${playText(g)}), status and favorite. Find the game under All Games.`
         : `It has <b>no play time</b>, so GhostPlay also forgets it at the next scan.`}</li>
       <li>Save files in other folders stay.</li>
     </ul>
-    <p class="warn">If the folder is too big for the Recycle Bin, Windows <b>deletes it permanently</b>.</p>`,
-    "Uninstall", async () => { L = await api("/api/uninstall", { name: g.name }); render(); toast(g.name + " moved to the Recycle Bin."); });
+    <p class="warn">${g.uninstaller ? "You cannot undo this." : "If the folder is too big for the Recycle Bin, Windows <b>deletes it permanently</b>."}</p>`,
+    "Uninstall", async () => { L = await api("/api/uninstall", { name: g.name }); render(); toast(g.name + (g.uninstaller ? " uninstalled." : " moved to the Recycle Bin.")); });
 }
 
 // ================= render =================

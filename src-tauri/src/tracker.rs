@@ -248,6 +248,14 @@ fn steam_sync(sh: &Shared, core: &mut Core, sessions: &[Session]) -> bool {
     changed
 }
 
+/// The game's own uninstaller (Inno Setup names it unins000.exe), if the folder has one.
+pub fn find_uninstaller(folder: &str) -> Option<PathBuf> {
+    fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).find(|p| {
+        let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        n.len() == 12 && n.starts_with("unins") && n.ends_with(".exe") && n[5..8].bytes().all(|c| c.is_ascii_digit()) && p.is_file()
+    })
+}
+
 /// Bytes of all files below a folder. Links are not followed, so nothing counts twice.
 pub fn dir_size(p: &Path) -> u64 {
     let Ok(rd) = fs::read_dir(p) else { return 0 };
@@ -417,6 +425,7 @@ fn build_data(dir: &Path, core: &Core, user: &UserData, sessions: &[Session]) ->
             "customCover": custom_cover.is_some(),
             "customHero": custom_hero.is_some(),
             "canLaunch": can_launch,
+            "uninstaller": steam_id.is_none() && g.is_some_and(|g| find_uninstaller(&g.folder).is_some()),
             "steam": steam_id,
             "steamBefore": steam_before,
             "minutes": (minutes * 10.0).round() / 10.0,
@@ -753,6 +762,18 @@ pub fn run(app: AppHandle, sh: Arc<Shared>, rx: Receiver<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_only_inno_uninstallers() {
+        let dir = std::env::temp_dir().join(format!("gp-unins-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("uninstall.exe"), b"").unwrap();
+        fs::write(dir.join("unins000.dat"), b"").unwrap();
+        assert_eq!(find_uninstaller(&dir.to_string_lossy()), None);
+        fs::write(dir.join("unins001.exe"), b"").unwrap();
+        assert_eq!(find_uninstaller(&dir.to_string_lossy()), Some(dir.join("unins001.exe")));
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn dir_size_counts_nested_files() {
