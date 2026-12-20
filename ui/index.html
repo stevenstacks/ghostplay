@@ -394,7 +394,13 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .heartrow .rv { min-width: 28px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
   .modal.jed { width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
   .modal.jed h2, .modal.pg h2 { margin-bottom: 12px; }
-  .ed-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 12px; align-content: start; margin: 0 -12px 12px; padding: 0 12px; }
+  .ed-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0 -12px 12px; }
+  .ed-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 12px; align-content: start; padding: 0 12px; }
+  /* Same soft shadow as the update window, when 40 px or more is hidden. */
+  .ed-wrap::before, .ed-wrap::after { content: ""; position: absolute; left: 0; right: 0; height: 26px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  .ed-wrap::before { top: 0; background: linear-gradient(color-mix(in srgb, var(--accent) 13%, transparent), transparent); }
+  .ed-wrap::after { bottom: 0; background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 13%, transparent)); }
+  .ed-wrap.up::before, .ed-wrap.down::after { opacity: 1; }
   .fld { display: grid; gap: 6px; min-width: 0; align-content: start; }
   .fld > label, .fld > .lbl { font-size: 12px; font-weight: 600; color: var(--muted); }
   .lblrow { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
@@ -418,7 +424,6 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .pg-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
   .pg-head h2 { margin: 0; overflow-wrap: anywhere; }
   .pg-head .sub { margin: 0; font-size: 12px; }
-  .modal.pg .fld + .fld, .modal.pg .heartrow { margin-bottom: 12px; }
   .modal.pg .fld { margin-bottom: 12px; }
   #tagList .frow2 + .frow2 { border-top: 1px solid var(--line); }
   .tgs { max-height: 300px; overflow-y: auto; }
@@ -1019,9 +1024,9 @@ function makeCombo(host, st) {
   function show() {
     items = suggest();
     if (!items.length) return killMenu();
-    // An exact match is the default. Else the "Add" row, so a near match is never picked by accident.
-    act = Math.max(0, items.findIndex(t => t.key === normKey(input.value)));
-    if (act === 0 && items.at(-1).add) act = items.length - 1;
+        // Enter picks an exact or prefix match, so it never makes a duplicate. Else the "Add" row.
+    const k = normKey(input.value);
+    act = items[0].key && items[0].key.startsWith(k) ? 0 : Math.max(0, items.findIndex(t => t.add));
     if (!cmenu) { cmenu = document.createElement("div"); cmenu.className = "dd-menu"; cmenu.setAttribute("role", "listbox"); document.body.appendChild(cmenu); }
     cmenu.innerHTML = items.map((t, i) => t.add
       ? `<button type="button" class="add ${i === act ? "act" : ""}" data-i="${i}"><span>${icon("plus", "sm")} Add “${esc(t.label)}”</span></button>`
@@ -1100,7 +1105,7 @@ function drawEditor() {
   const pfs = [...PLATFORMS, ...e.platforms.filter(p => !PLATFORMS.includes(p))];
   box.innerHTML = `<div class="modal jed" role="dialog" aria-modal="true" aria-labelledby="edTitle" tabindex="-1">
     <h2 id="edTitle">${e.id ? "Edit game" : "Add game"}</h2>
-    <div class="ed-body">
+    <div class="ed-wrap"><div class="ed-body">
       <div class="fgrid two">
         <div class="fld"><label for="edName">Name</label><input class="in" id="edName" data-f="name" value="${esc(e.name)}" autocomplete="off" spellcheck="false"></div>
         <div class="fld"><label for="edGame">Link to library game</label><select class="in" id="edGame" data-f="game">${opt("", "Not linked", !linked)}${games.map(g => opt(g.name, g.name, g.name === e.game)).join("")}</select></div>
@@ -1122,11 +1127,17 @@ function drawEditor() {
         <div class="fld"><label for="edFrom">Came from</label><select class="in" id="edFrom" data-f="cameFrom">${opt("", "Nothing", !e.cameFrom)}${others.map(x => opt(x.id, x.name, x.id === e.cameFrom)).join("")}</select></div>
         <div class="fld"><span class="lbl">Revisit</span><label class="check" style="margin:0"><input type="checkbox" data-f="revisit" ${e.revisit ? "checked" : ""}> I want to play it again</label></div>
       </div>
-    </div>
+    </div></div>
     <div class="btns">${e.id ? `<button class="ghost sp" data-jx="delete">${icon("trash-2", "sm")}Delete</button>` : ""}
       <button class="ghost" data-jx="cancel">Cancel</button><button class="play small" data-jx="save">Save</button></div></div>`;
   makeHearts($("edHearts"), e); makeCombo($("edTags"), e);
-  box.querySelector(".ed-body").scrollTop = keep;
+  const body = box.querySelector(".ed-body");
+  body.scrollTop = keep;
+  const shade = () => {
+    body.parentNode.classList.toggle("up", body.scrollTop > 40);
+    body.parentNode.classList.toggle("down", body.scrollHeight - body.clientHeight - body.scrollTop > 40);
+  };
+  body.addEventListener("scroll", shade); shade();
 }
 $("jBox").addEventListener("input", e => {
   const f = e.target.dataset.f; if (!f || !ed || e.target.tagName === "SELECT") return;
