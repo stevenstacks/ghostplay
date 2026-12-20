@@ -1,9 +1,18 @@
 [
   {
-    "version": "0.4.3",
-    "date": "2026-12-19",
-    "title": "Correct Steam play time",
+    "version": "0.5.0",
+    "date": "2026-12-20",
+    "title": "Game journal",
     "items": [
+      "New Journal: add every game you played, on any platform, with a status, a rating from 0.5 to 10 in hearts, a review, tags and dates.",
+      "A mood ghost next to each rating shows at a glance how you liked the game.",
+      "Timeline shows when you played each game, by week, month, year or all time.",
+      "Recap shows your hours, completed games, top game, favorite tag and average rating for a month, a year or all time.",
+      "When you finish or drop a game, a small card asks for a rating and a short review.",
+      "A journal game that is in your Steam library can be linked to Steam with one click.",
+      "A game you played that is still in Backlog shows a hint with a Set to Playing button.",
+      "The game page shows how much disk space the game uses.",
+      "The Beaten status is now part of Completed. Sessions under 15 minutes count as a check-in.",
       "Steam games no longer count a session twice when you start the game again soon after you stop."
     ]
   },
