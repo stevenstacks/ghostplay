@@ -353,7 +353,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .hist .hcol i.zero { background: var(--grid); }
   .hist .hcol:hover i { filter: brightness(1.15); }
   .tl { display: flex; align-items: flex-start; }
-  .tl-labels { flex: none; width: 220px; padding-top: 36px; padding-right: 12px; }
+  .tl-labels { flex: none; width: 220px; padding-top: 48px; padding-right: 12px; }
   .tl-l { height: 56px; display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; }
   .tl-l:hover .tl-n { color: var(--accent2); }
   .tl-t { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -406,7 +406,8 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .chl.up { color: var(--accent); }
   .chain-card .cap { margin-bottom: 12px; }
   .tip { max-width: 280px; position: fixed; pointer-events: none; background: var(--tip); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; z-index: 200; display: none; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
-  .tip b { display: block; font-size: 14px; }
+  .tip b { display: block; font-size: 14px; margin-bottom: 2px; }
+  .tip .i { width: 11px; height: 11px; vertical-align: -1px; color: var(--accent); }
   details.tbl summary { color: var(--muted); font-size: 12px; cursor: pointer; margin-top: 10px; }
 
   .toast { position: fixed; right: 20px; bottom: 20px; background: var(--panel2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 8px;
@@ -1061,7 +1062,7 @@ function beyondCard(all, inR) {
 }
 
 // ----- Timeline -----
-const TL_ROW = 56, TL_HEAD = 36;
+const TL_ROW = 56, TL_HEAD = 48;
 // Visible columns for small, medium and XL charts; the rest scrolls.
 const TL_SHOW = { year: [3, 6, 12], all: [12, 24, 48], month: [10, 15, 31], week: [7, 7, 7] }, TL_LABELS = 220;
 const tlCols = (avail, n) => Math.min(n, TL_SHOW[ui.tz][avail < 500 ? 0 : avail < 900 ? 1 : 2]);
@@ -1107,7 +1108,10 @@ function tlAvail() { return Math.max(240, $("view").clientWidth - 80 - 42 - TL_L
 function tlTip(r) {
   const e = r.e, now = new Date(), lastEnd = r.segs.length ? r.segs[r.segs.length - 1].b : r.dot;
   const f = r.segs.length ? r.segs[0].a : r.dot, l = r.segs.at(-1)?.full ? new Date(lastEnd - 864e5) : lastEnd;
-  const tip = `<b>${esc(e.name)}</b>${esc(e.status || "")}${e.status ? " · " : ""}${f.toLocaleDateString(undefined, { dateStyle: "medium" })}${+f === +l ? "" : " – " + new Date(Math.min(l, now)).toLocaleDateString(undefined, { dateStyle: "medium" })}${e.minutes ? " · " + hours(e.minutes) + " h" : ""}${e.rating != null ? " · ♥ " + e.rating : ""}`;
+  const day = d => d.toLocaleDateString(undefined, { dateStyle: "medium" });
+  const line = x => x ? `<div>${x}</div>` : "";
+  const tip = `<b>${esc(e.name)}</b>${line([esc(e.status || ""), e.rating != null ? `${icon("heart", "filled sm")} ${e.rating}` : ""].filter(Boolean).join(" &nbsp; "))}`
+    + line(day(f) + (+f === +l ? "" : " – " + day(new Date(Math.min(l, now))))) + line(e.minutes ? hours(e.minutes) + " h played" : "");
   return tip;
 }
 function timelineView() {
@@ -1136,14 +1140,15 @@ function timelineView() {
   const x = d => Math.max(0, Math.min(W, (d - r0) / span * W));
   const H = TL_HEAD + rows.length * TL_ROW + 4, cy = i => TL_HEAD + i * TL_ROW + TL_ROW / 2;
   let g = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Timeline of your journal games">`;
-  ticks.forEach(k => {
-    const px = x(k.t);
-    g += `<line class="tl-gl ${k.maj ? "maj" : ""}" x1="${px}" x2="${px}" y1="0" y2="${H}"/>`;
-    if (k.label) g += `<text x="${px + 6}" y="14">${esc(k.label)}</text>`;
+  // Hover rows go first, so grid lines and bars stay on top.
+  rows.forEach((r, i) => { g += `<rect class="tl-row" x="0" y="${TL_HEAD + i * TL_ROW}" width="${W}" height="${TL_ROW}" data-j="${esc(r.e.id)}" data-tip="${esc(tlTip(r))}"/>`; });
+  ticks.forEach((k, i) => {
+    const px = x(k.t), nx = i + 1 < ticks.length ? x(ticks[i + 1].t) : W;
+    g += `<line class="tl-gl ${k.maj ? "maj" : ""}" x1="${px}" x2="${px}" y1="22" y2="${H}"/>`;
+    if (k.label) g += `<text x="${(px + nx) / 2}" y="40" text-anchor="middle">${esc(k.label)}</text>`;
   });
   rows.forEach((r, i) => {
     const e = r.e, cls = stClass(e.status), y = cy(i), done = DONE.includes(e.status);
-    g += `<rect class="tl-row" x="0" y="${TL_HEAD + i * TL_ROW}" width="${W}" height="${TL_ROW}" data-j="${esc(e.id)}" data-tip="${esc(tlTip(r))}"/>`;
     g += `<line class="tl-gl" x1="0" x2="${W}" y1="${TL_HEAD + (i + 1) * TL_ROW}" y2="${TL_HEAD + (i + 1) * TL_ROW}"/>`;
     const vis = r.segs.filter(s => s.b >= r0 && s.a < r1);
     // One even bar from first to last play: session gaps add noise.
@@ -1155,8 +1160,12 @@ function timelineView() {
     if (r.dot && r.dot >= r0 && r.dot < r1) { const px = x(r.dot); g += `<circle class="tl-seg ${cls}" cx="${px}" cy="${y}" r="7"/>`; end = px + 7; start = px - 7; }
   });
   if (now >= r0 && now < r1) {
-    const tx = x(now);
-    g += `<line class="tl-today" x1="${tx}" x2="${tx}" y1="${TL_HEAD - 8}" y2="${H}"/><text class="tl-tt" x="${Math.min(tx, W - 18)}" y="30" text-anchor="middle">Today</text>`;
+    // Week: the exact hour. Month and year: the middle of today's column.
+    const col = ui.tz === "week" ? null : ui.tz === "month"
+      ? [new Date(now.getFullYear(), now.getMonth(), now.getDate()), new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)]
+      : [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
+    const tx = col ? (x(col[0]) + x(col[1])) / 2 : x(now);
+    g += `<line class="tl-today" x1="${tx}" x2="${tx}" y1="20" y2="${H}"/><text class="tl-tt" x="${Math.max(18, Math.min(tx, W - 18))}" y="14" text-anchor="middle">Today</text>`;
   }
   g += "</svg>";
   const label = r => { const e = r.e, gm = e.game ? findGame(e.game) : null;
