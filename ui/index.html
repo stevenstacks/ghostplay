@@ -365,6 +365,67 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .play.danger:hover { background: #e0483a; }
   .play.danger:disabled { background: var(--play-off); color: var(--muted); }
   .banner { background: #3a1d1d; color: #ffb4b4; padding: 10px 40px; display: none; }
+  /* ---------- Journal ---------- */
+  .nav button .cnt { margin-left: auto; font-size: 11px; font-weight: 700; line-height: 18px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: var(--bg); }
+  .in { width: 100%; background-color: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; outline: none; color: var(--text); color-scheme: dark; }
+  .in:focus { border-color: var(--muted); }
+  textarea.in { resize: vertical; min-height: 72px; line-height: 1.5; user-select: text; }
+  .jbar { display: flex; gap: 10px; margin-bottom: 12px; }
+  .jbar .sbox { flex: 1; }
+  .jbar .in { padding-top: 10px; padding-bottom: 10px; }
+  .jrow .h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+  .jrow .h .pill { height: 22px; }
+  .jrow .n .i { margin-left: 6px; color: var(--muted); }
+  .jrow .n .dot { display: inline-block; margin-left: 8px; vertical-align: 1px; }
+  .jr { flex: none; width: 64px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .jr.none { color: var(--muted); font-weight: 400; }
+  .jm { flex: none; width: 88px; text-align: right; font-size: 12.5px; color: var(--muted); }
+  .jm b { display: block; font-weight: 400; font-size: 14px; color: var(--text); }
+  .thumb.ph { background: var(--sel); color: var(--muted); }
+  .thumb.ph .i { width: 20px; height: 20px; }
+  /* Hearts: the filled heart sits on top of the empty one and is cut at 0, 50 or 100 percent. */
+  .hearts { display: inline-flex; gap: 2px; vertical-align: middle; }
+  .hh { position: relative; width: 20px; height: 20px; color: var(--muted); }
+  .hh .i { position: absolute; left: 0; top: 0; width: 20px; height: 20px; vertical-align: 0; }
+  .hh .fill { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden; color: var(--accent); }
+  .hearts.edit .hh { cursor: pointer; }
+  .hearts.edit .hh:hover { color: var(--text); }
+  .heartrow { display: flex; align-items: center; gap: 10px; }
+  .heartrow .rv { min-width: 28px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .modal.jed { width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
+  .modal.jed h2, .modal.pg h2 { margin-bottom: 12px; }
+  .ed-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 12px; align-content: start; margin: 0 -12px 12px; padding: 0 12px; }
+  .fld { display: grid; gap: 6px; min-width: 0; align-content: start; }
+  .fld > label, .fld > .lbl { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .lblrow { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+  .fgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .fgrid.two { grid-template-columns: 1fr 1fr; }
+  .modal .btns .sp { margin-right: auto; }
+  .cbox { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 38px; padding: 6px 8px; background-color: var(--panel2); border: 1px solid var(--line); border-radius: 8px; cursor: text; }
+  .cbox:focus-within { border-color: var(--muted); }
+  .cchips { display: contents; }
+  .cbox input { flex: 1; min-width: 96px; background: none; border: 0; outline: none; padding: 2px 0; color: var(--text); }
+  .cbox .tag { display: inline-flex; align-items: center; gap: 6px; cursor: default; }
+  .cbox .tag button { display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; }
+  .cbox .tag button:hover { color: var(--text); }
+  .cbox .tag .i { width: 12px; height: 12px; vertical-align: 0; }
+  .dd-menu button.add { color: var(--accent2); }
+  .dd-menu button .muted { font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .chips .chip { padding: 4px 10px; font-size: 13px; }
+  .chips .in { width: 96px; padding: 4px 10px; font-size: 13px; }
+  .modal.pg { width: min(380px, calc(100vw - 40px)); }
+  .pg-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .pg-head h2 { margin: 0; overflow-wrap: anywhere; }
+  .pg-head .sub { margin: 0; font-size: 12px; }
+  .modal.pg .fld + .fld, .modal.pg .heartrow { margin-bottom: 12px; }
+  .modal.pg .fld { margin-bottom: 12px; }
+  #tagList .frow2 + .frow2 { border-top: 1px solid var(--line); }
+  .tgs { max-height: 300px; overflow-y: auto; }
+  .trow .tnm { overflow-wrap: anywhere; }
+  .trow .in { padding: 6px 10px; }
+  .ghost.sm { padding: 6px 10px; font-size: 13px; }
+
   @media (max-width: 1000px) { .cols, .two { grid-template-columns: 1fr; } body { grid-template-columns: min(var(--side-w, 290px), 260px) 1fr; } }
 </style>
 </head>
@@ -838,6 +899,373 @@ function randomGame() {
     if (++n > 12) { clearInterval(spin); items.forEach(i => i.classList.remove("flash")); openGame(pick.name); toast("How about " + pick.name + "?"); }
   }, 70);
 }
+
+// ================= journal =================
+let J = { entries: [], tags: [] };
+let jText = "";
+const POSTGAME = ["Completed", "Dropped"];
+const PLATFORMS = ["PC", "PS5", "PS4", "PS3", "PS2", "Switch", "Xbox", "Mobile"];
+const normKey = s => String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const tagLabel = k => J.tags.find(t => t.key === k)?.label || k;
+const tagUse = k => J.entries.filter(e => (e.tags || []).includes(k)).length;
+const fmtH = m => { const h = m / 60; return (h >= 10 ? Math.round(h) : Math.round(h * 10) / 10) + "h"; };
+const lastTxt = s => {
+  if (!s) return "–";
+  const d = new Date(s);
+  return isNaN(d) ? "–" : Date.now() - d < 30 * 86400000 ? ago(s) : d.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+};
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+async function loadJournal() {
+  try { J = await api("/api/journal"); } catch { return; }
+  const n = J.entries.filter(e => e.needsReview).length;
+  $("jBadge").textContent = n; $("jBadge").hidden = !n;
+  if ($("tagList")) $("tagList").innerHTML = tagListHtml();
+}
+
+// ---------- list ----------
+function journalPage() {
+  return `<div class="page" id="jp"><h1>Journal</h1><div class="sub" id="jSub"></div>
+    <div class="jbar"><div class="sbox">${icon("search", "sm")}<input class="in" id="jSearch" type="search" placeholder="Search your journal…" autocomplete="off" value="${esc(jText)}"></div>
+      <select class="ghost" id="jSort" title="Sort">${[["last", "Last played"], ["rating", "Rating"], ["name", "Name"]].map(([v, t]) =>
+        `<option value="${v}" ${ui.jsort === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+      <button class="play small" data-jact="add">${icon("plus", "sm")}Add game</button></div>
+    <div id="jRows"></div></div>`;
+}
+function jRow(e) {
+  const g = e.game ? findGame(e.game) : null;
+  const tags = (e.tags || []).map(k => `<span class="tag">${esc(tagLabel(k))}</span>`).join("");
+  const pf = (e.platforms || []).map(p => `<span class="pill">${esc(p)}</span>`).join("");
+  return `<div class="item jrow" data-j="${esc(e.id)}">
+    ${g?.cover ? art(g, "thumb") : `<div class="thumb ph">${icon("ghost")}</div>`}
+    <div class="t"><div class="n">${esc(e.name)}${e.status ? ` <span title="${esc(e.status)}">${statusIcon(e.status)}</span>` : ""}${e.needsReview ? `<span class="dot" title="Needs a review"></span>` : ""}</div>
+      ${pf || tags ? `<div class="h">${pf}${tags}</div>` : ""}</div>
+    <div class="jr ${e.rating == null ? "none" : ""}">${e.rating == null ? "–" : "♥ " + e.rating}</div>
+    <div class="jm"><b>${e.minutes ? hours(e.minutes) + " h" : "–"}</b>${esc(lastTxt(e.lastPlayed))}</div>
+  </div>`;
+}
+function renderJRows() {
+  if (!$("jRows")) return;
+  const q = jText.trim().toLowerCase();
+  const hit = e => !q || [e.name, ...(e.platforms || []), ...(e.tags || []).map(tagLabel)].some(x => x.toLowerCase().includes(q));
+  const by = {
+    last: (a, b) => (new Date(b.lastPlayed || 0) - new Date(a.lastPlayed || 0)) || a.name.localeCompare(b.name),
+    rating: (a, b) => ((b.rating ?? -1) - (a.rating ?? -1)) || a.name.localeCompare(b.name),
+    name: (a, b) => a.name.localeCompare(b.name),
+  };
+  const list = J.entries.filter(hit).sort(by[ui.jsort] || by.last);
+  const review = J.entries.filter(e => e.needsReview).length;
+  $("jSub").textContent = `${J.entries.length} game${J.entries.length === 1 ? "" : "s"}${review ? ` · ${review} to review` : ""}`;
+  $("jRows").innerHTML = list.map(jRow).join("") || `<div class="empty"><div>${icon("ghost", "lg")}
+    <p>${J.entries.length ? "No games match your search." : "No games in your journal yet."}</p>
+    ${J.entries.length ? "" : `<p class="muted">Add any game you played, also on a console.</p><div class="empty-btns"><button class="play small" data-jact="add">${icon("plus", "sm")}Add game</button></div>`}</div></div>`;
+}
+ui.jsort ??= "last";
+$("view").addEventListener("input", e => { if (e.target.id === "jSearch") { jText = e.target.value; renderJRows(); } });
+$("view").addEventListener("change", e => { if (e.target.id === "jSort") { ui.jsort = e.target.value; saveUi(); renderJRows(); } });
+$("view").addEventListener("click", e => {
+  const add = e.target.closest("[data-jact=add]"); if (add) return openEditor(null);
+  const row = e.target.closest("[data-j]"); if (row) openEditor(row.dataset.j);
+});
+
+// ---------- hearts ----------
+function heartsHtml(v) {
+  let s = "";
+  for (let i = 1; i <= 10; i++) {
+    const w = v >= i ? 100 : v >= i - .5 ? 50 : 0;
+    s += `<span class="hh" data-n="${i}">${icon("heart")}<span class="fill" style="width:${w}%">${icon("heart", "filled")}</span></span>`;
+  }
+  return s;
+}
+// Left half of a heart is .5. A click on the same value clears the rating.
+function makeHearts(host, st) {
+  const draw = () => { host.innerHTML = `<span class="heartrow"><span class="hearts edit" role="group" aria-label="Rating">${heartsHtml(st.rating ?? 0)}</span><span class="rv">${st.rating ?? ""}</span></span>`; };
+  host.onclick = e => {
+    const h = e.target.closest(".hh"); if (!h) return;
+    const r = h.getBoundingClientRect();
+    const v = +h.dataset.n - (e.clientX - r.left < r.width / 2 ? .5 : 0);
+    st.rating = st.rating === v ? null : v;
+    draw();
+  };
+  draw();
+}
+
+// ---------- tag combobox ----------
+let cmenu = null;
+const killMenu = () => { cmenu?.remove(); cmenu = null; };
+// st = { tags: [keys], news: { key: label } }. New labels go to the back end as newTags.
+function makeCombo(host, st) {
+  host.innerHTML = `<div class="cbox"><span class="cchips"></span><input type="text" placeholder="Add tags…" autocomplete="off" spellcheck="false" aria-label="Add tags"></div>`;
+  const box = host.firstElementChild, chips = box.firstElementChild, input = box.lastElementChild;
+  let items = [], act = 0;
+  const label = k => st.news[k] || tagLabel(k);
+  const drawChips = () => {
+    chips.innerHTML = st.tags.map(k => `<span class="tag" data-k="${esc(k)}">${esc(label(k))}<button type="button" title="Remove" aria-label="Remove ${esc(label(k))}">${icon("x")}</button></span>`).join("");
+  };
+  function suggest() {
+    const text = input.value.trim(), k = normKey(text);
+    const pool = [...J.tags, ...Object.entries(st.news).map(([key, l]) => ({ key, label: l }))].filter(t => !st.tags.includes(t.key));
+    if (!k) return pool.sort((a, b) => tagUse(b.key) - tagUse(a.key)).slice(0, 6);
+    const rank = t => t.key === k ? 0 : t.key.startsWith(k) ? 1 : t.key.includes(k) ? 2 : k.length >= 3 && lev(t.key, k) <= 2 ? 3 : 9;
+    const out = pool.filter(t => rank(t) < 9).sort((a, b) => rank(a) - rank(b) || tagUse(b.key) - tagUse(a.key)).slice(0, 6);
+    if (!st.tags.includes(k) && !out.some(t => t.key === k)) out.push({ add: true, label: text });
+    return out;
+  }
+  function show() {
+    items = suggest();
+    if (!items.length) return killMenu();
+    // An exact match is the default. Else the "Add" row, so a near match is never picked by accident.
+    act = Math.max(0, items.findIndex(t => t.key === normKey(input.value)));
+    if (act === 0 && items.at(-1).add) act = items.length - 1;
+    if (!cmenu) { cmenu = document.createElement("div"); cmenu.className = "dd-menu"; cmenu.setAttribute("role", "listbox"); document.body.appendChild(cmenu); }
+    cmenu.innerHTML = items.map((t, i) => t.add
+      ? `<button type="button" class="add ${i === act ? "act" : ""}" data-i="${i}">${icon("plus", "sm")}Add “${esc(t.label)}”</button>`
+      : `<button type="button" class="${i === act ? "act" : ""}" data-i="${i}">${esc(t.label)}<span class="muted">${tagUse(t.key) || ""}</span></button>`).join("");
+    const r = box.getBoundingClientRect();
+    cmenu.style.minWidth = r.width + "px";
+    const h = cmenu.offsetHeight;
+    cmenu.style.left = r.left + "px";
+    cmenu.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - 4 - h) : r.bottom + 4) + "px";
+  }
+  function pick(t) {
+    killMenu();
+    if (!t) return;
+    const key = t.add ? normKey(t.label) : t.key;
+    if (!key) return;
+    if (t.add && !J.tags.some(x => x.key === key)) st.news[key] = t.label.trim();
+    if (!st.tags.includes(key)) st.tags.push(key);
+    input.value = ""; drawChips();
+  }
+  const move = d => { act = (act + d + items.length) % items.length; cmenu.querySelectorAll("button").forEach((b, i) => b.classList.toggle("act", i === act)); };
+  input.addEventListener("input", show);
+  input.addEventListener("blur", killMenu);
+  input.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (cmenu) move(e.key === "ArrowDown" ? 1 : -1); else show(); }
+    else if (e.key === "Enter" || e.key === ",") { e.preventDefault(); e.stopPropagation(); if (cmenu) pick(items[act]); else if (input.value.trim()) { show(); pick(items[act]); } }
+    else if (e.key === "Escape" && cmenu) { e.stopPropagation(); killMenu(); }
+    else if (e.key === "Backspace" && !input.value && st.tags.length) { const k = st.tags.pop(); delete st.news[k]; drawChips(); }
+  });
+  box.addEventListener("mousedown", e => {
+    const b = e.target.closest(".cbox .tag button");
+    if (b) { const k = b.closest(".tag").dataset.k; st.tags = st.tags.filter(x => x !== k); delete st.news[k]; drawChips(); e.preventDefault(); }
+    else if (e.target !== input) { e.preventDefault(); input.focus(); }
+  });
+  document.addEventListener("mousedown", e => { if (cmenu && !cmenu.contains(e.target) && e.target !== input) killMenu(); }, { capture: true });
+  // Pick with the mouse. mousedown keeps the focus in the box.
+  document.addEventListener("mousedown", e => {
+    const b = e.target.closest?.(".dd-menu button[data-i]");
+    if (b && cmenu?.contains(b) && input.isConnected) { e.preventDefault(); pick(items[+b.dataset.i]); }
+  }, { capture: true, signal: AbortSignal.timeout(36e5) });
+  drawChips();
+}
+
+// ---------- entry editor ----------
+let ed = null;   // the open entry: a copy of the saved one, plus news (new tags)
+const DERIVED = ["minutes", "firstPlayed", "lastPlayed", "news", "origReview"];
+function entryBody(e, over = {}) {
+  const b = { ...e, ...over };
+  b.newTags = b.tags.filter(k => b.news?.[k]).map(k => b.news[k]);
+  b.tags = b.tags.filter(k => !b.news?.[k]);
+  DERIVED.forEach(k => delete b[k]);
+  if (!b.id) delete b.id;
+  return b;
+}
+const blankEntry = preset => ({ id: null, name: "", game: null, status: null, rating: null, review: "", tags: [], platforms: [], revisit: false,
+  start: null, end: null, hoursBefore: null, cameFrom: null, noteMinutes: null, needsReview: false, minutes: 0, ...preset });
+function openEditor(id, preset) {
+  const src = J.entries.find(e => e.id === id);
+  ed = src ? structuredClone(src) : blankEntry(preset);
+  ed.tags ??= []; ed.platforms ??= []; ed.news = {}; ed.origReview = ed.review || ""; ed.origStatus = ed.status;
+  drawEditor();
+  const box = $("jBox"); box.hidden = false;
+  (src ? box.querySelector(".modal") : $("edName")).focus();
+}
+function closeEditor() { $("jBox").hidden = true; ed = null; killMenu(); }
+function drawEditor() {
+  const e = ed, linked = !!e.game, box = $("jBox");
+  const keep = box.querySelector(".ed-body")?.scrollTop || 0;
+  const chip = linked && e.noteMinutes != null && e.minutes > e.noteMinutes
+    ? `<span class="tag" title="Hours played when you wrote this">${fmtH(e.noteMinutes)} → ${fmtH(e.minutes)}</span>` : "";
+  const opt = (v, t, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(t)}</option>`;
+  const games = [...L.games].sort((a, b) => a.name.localeCompare(b.name));
+  const others = J.entries.filter(x => x.id !== e.id).sort((a, b) => a.name.localeCompare(b.name));
+  const pfs = [...PLATFORMS, ...e.platforms.filter(p => !PLATFORMS.includes(p))];
+  box.innerHTML = `<div class="modal jed" role="dialog" aria-modal="true" aria-labelledby="edTitle" tabindex="-1">
+    <h2 id="edTitle">${e.id ? "Edit game" : "Add game"}</h2>
+    <div class="ed-body">
+      <div class="fgrid two">
+        <div class="fld"><label for="edName">Name</label><input class="in" id="edName" data-f="name" value="${esc(e.name)}" autocomplete="off" spellcheck="false"></div>
+        <div class="fld"><label for="edGame">Link to library game</label><select class="in" id="edGame" data-f="game">${opt("", "Not linked", !linked)}${games.map(g => opt(g.name, g.name, g.name === e.game)).join("")}</select></div>
+      </div>
+      <div class="fgrid two">
+        <div class="fld"><label for="edStatus">Status</label><select class="in" id="edStatus" data-f="status">${opt("", "No status", !e.status)}${L.statuses.map(s => opt(s, s, s === e.status)).join("")}</select></div>
+        <div class="fld"><span class="lbl">Rating</span><div id="edHearts"></div></div>
+      </div>
+      <div class="fld"><div class="lblrow"><label for="edReview">Review</label>${chip}</div><textarea class="in" id="edReview" data-f="review" rows="3" placeholder="A few words about the game…">${esc(e.review)}</textarea></div>
+      <div class="fld"><span class="lbl">Tags</span><div id="edTags"></div></div>
+      <div class="fld"><span class="lbl">Platforms</span><div class="chips" id="edPf">${pfs.map(p => `<button type="button" class="chip ${e.platforms.includes(p) ? "on" : ""}" data-pf="${esc(p)}">${esc(p)}</button>`).join("")}
+        <input class="in" id="edPfOther" placeholder="Other…" autocomplete="off" aria-label="Other platform"></div></div>
+      <div class="fgrid">
+        ${linked ? "" : `<div class="fld"><label for="edStart">Start</label><input class="in" type="date" id="edStart" data-f="start" value="${esc(e.start || "")}"></div>
+        <div class="fld"><label for="edEnd">End</label><input class="in" type="date" id="edEnd" data-f="end" value="${esc(e.end || "")}"></div>`}
+        <div class="fld"><label for="edHours">${linked ? "Hours before GhostPlay" : "Hours"}</label><input class="in" type="number" min="0" step="0.5" id="edHours" data-f="hoursBefore" value="${e.hoursBefore ?? ""}"></div>
+      </div>
+      <div class="fgrid two">
+        <div class="fld"><label for="edFrom">Came from</label><select class="in" id="edFrom" data-f="cameFrom">${opt("", "Nothing", !e.cameFrom)}${others.map(x => opt(x.id, x.name, x.id === e.cameFrom)).join("")}</select></div>
+        <div class="fld"><span class="lbl">Revisit</span><label class="check" style="margin:0"><input type="checkbox" data-f="revisit" ${e.revisit ? "checked" : ""}> I want to play it again</label></div>
+      </div>
+    </div>
+    <div class="btns">${e.id ? `<button class="ghost sp" data-jx="delete">${icon("trash-2", "sm")}Delete</button>` : ""}
+      <button class="ghost" data-jx="cancel">Cancel</button><button class="play small" data-jx="save">Save</button></div></div>`;
+  makeHearts($("edHearts"), e); makeCombo($("edTags"), e);
+  box.querySelector(".ed-body").scrollTop = keep;
+}
+$("jBox").addEventListener("input", e => {
+  const f = e.target.dataset.f; if (!f || !ed || e.target.tagName === "SELECT") return;
+  if (f === "revisit") ed.revisit = e.target.checked;
+  else if (f === "hoursBefore") ed.hoursBefore = e.target.value === "" ? null : Math.max(0, +e.target.value);
+  else if (f === "start" || f === "end") ed[f] = e.target.value || null;
+  else ed[f] = e.target.value;
+});
+$("jBox").addEventListener("change", e => {
+  const f = e.target.dataset.f; if (!f || !ed || e.target.tagName !== "SELECT") return;
+  const v = e.target.value;
+  if (f === "game") {
+    const other = v && J.entries.find(x => x.game === v && x.id !== ed.id);
+    if (other) { openEditor(other.id); toast("This game is already in your journal."); return; }
+    ed.game = v || null;
+    if (v) ed.name = v;
+    drawEditor();
+  } else ed[f] = v || null;
+});
+$("jBox").addEventListener("click", async e => {
+  const pf = e.target.closest("[data-pf]");
+  if (pf) {
+    const p = pf.dataset.pf;
+    ed.platforms = ed.platforms.includes(p) ? ed.platforms.filter(x => x !== p) : [...ed.platforms, p];
+    pf.classList.toggle("on"); return;
+  }
+  const b = e.target.closest("[data-jx]");
+  if (b?.dataset.jx === "cancel" || e.target === $("jBox")) return;
+  if (b?.dataset.jx === "delete") {
+    const id = ed.id, name = ed.name;
+    return confirmBox("Delete this game?", `<p class="game">${esc(name)}</p><ul><li>GhostPlay removes it from your journal.</li><li>The game stays in your library, with its play history.</li></ul>`,
+      "Delete", async () => { await api("/api/journal/delete", { id }); closeEditor(); await refresh(); toast(name + " deleted."); });
+  }
+  if (b?.dataset.jx === "save") saveEditor(b);
+});
+$("jBox").addEventListener("click", e => { if (e.target.closest("[data-jx=cancel]")) closeEditor(); });
+$("jBox").addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("removeBox").hidden) closeEditor();
+});
+$("jBox").addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.target.id !== "edPfOther") return;
+  const p = e.target.value.trim(); e.preventDefault();
+  if (p && !ed.platforms.some(x => x.toLowerCase() === p.toLowerCase())) { ed.platforms.push(p); drawEditor(); $("edPfOther").focus(); }
+});
+async function saveEditor(btn) {
+  const e = ed;
+  if (!e.name.trim()) { toast("Add a name first."); $("edName").focus(); return; }
+  const over = { name: e.name.trim(), needsReview: false };
+  if (e.review.trim() && e.review !== e.origReview) over.noteMinutes = e.id ? e.minutes : e.game ? findGame(e.game)?.minutes ?? 0 : (e.hoursBefore || 0) * 60;
+  btn.disabled = true;
+  try {
+    const saved = await api("/api/journal/save", entryBody(e, over));
+    const asked = POSTGAME.includes(e.status) && e.status !== e.origStatus && e.rating == null && !e.review.trim();
+    closeEditor(); await refresh(); toast("Saved.");
+    if (asked) openPostGame({ id: saved?.id, game: e.game, name: e.name.trim(), status: e.status });
+  } catch (err) { toast("Could not save: " + err.message); btn.disabled = false; }
+}
+
+// ---------- post-game card ----------
+let pg = null;
+function openPostGame(ref) {
+  const base = J.entries.find(x => (ref.id && x.id === ref.id) || (ref.game && x.game === ref.game));
+  pg = base ? structuredClone(base) : blankEntry({ name: ref.name, game: ref.game || null });
+  pg.status = ref.status; pg.news = {}; pg.tags ??= [];
+  const g = pg.game ? findGame(pg.game) : null;
+  const line = pg.review && !/\n/.test(pg.review) && pg.review.length <= 200 ? pg.review : "";
+  const box = $("pgBox");
+  box.innerHTML = `<div class="modal pg" role="dialog" aria-modal="true" aria-labelledby="pgTitle">
+    <div class="pg-head">${g ? art(g, "thumb") : `<div class="thumb ph">${icon("ghost")}</div>`}
+      <div><h2 id="pgTitle">${esc(pg.name)}</h2><div class="sub">${statusIcon(pg.status)} ${esc(pg.status)}</div></div></div>
+    <div class="fld"><span class="lbl">Rating</span><div id="pgHearts"></div></div>
+    <div class="fld"><label for="pgLine">One line</label><input class="in" id="pgLine" value="${esc(line)}" placeholder="How was it?" autocomplete="off"></div>
+    <div class="fld"><span class="lbl">Tags</span><div id="pgTags"></div></div>
+    <div class="btns"><button class="ghost" data-pg="later">Later</button><button class="play small" data-pg="save">Save</button></div></div>`;
+  makeHearts($("pgHearts"), pg); makeCombo($("pgTags"), pg);
+  box.hidden = false; $("pgLine").focus();
+}
+async function closePostGame(save) {
+  if (!pg) return;
+  const p = pg, text = $("pgLine").value.trim();
+  const over = save ? { needsReview: false } : { needsReview: true };
+  if (text) over.review = text;
+  if (save && (text || p.review)) over.noteMinutes = p.id ? p.minutes : p.game ? findGame(p.game)?.minutes ?? 0 : 0;
+  pg = null; $("pgBox").hidden = true; killMenu();
+  try { await api("/api/journal/save", entryBody(p, over)); await refresh(); toast(save ? "Saved to your journal." : "Saved for later."); }
+  catch (err) { toast("Could not save: " + err.message); }
+}
+$("pgBox").addEventListener("click", e => { const b = e.target.closest("[data-pg]"); if (b) closePostGame(b.dataset.pg === "save"); });
+$("pgBox").addEventListener("keydown", e => {
+  if (e.key === "Escape") closePostGame(false);
+  else if (e.key === "Enter" && e.target.id === "pgLine") closePostGame(true);
+});
+
+// ---------- tag manager (Settings) ----------
+function tagsCard() {
+  return `<div class="card set">
+    <div class="card-head"><div><h3>${icon("tag")}Tags</h3><div class="cap">The tags in your journal. Rename, merge or delete them here.</div></div></div>
+    <div id="tagList" class="tgs">${tagListHtml()}</div></div>`;
+}
+function tagListHtml() {
+  if (!J.tags.length) return '<div class="muted fl-empty">No tags yet. Add tags to a game in your journal.</div>';
+  const tags = [...J.tags].sort((a, b) => tagUse(b.key) - tagUse(a.key) || a.label.localeCompare(b.label));
+  return tags.map(t => {
+    const n = tagUse(t.key);
+    return `<div class="frow2 trow" data-key="${esc(t.key)}">
+      <div class="ft"><div class="tnm">${esc(t.label)}</div><div class="fc">${n} game${n === 1 ? "" : "s"}</div></div>
+      <select class="ghost sm" data-tmerge title="Merge into another tag"><option value="">Merge into…</option>${tags.filter(x => x.key !== t.key).map(x => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join("")}</select>
+      <button class="ghost icon-btn" data-tren title="Rename">${icon("pencil", "sm")}</button>
+      <button class="ghost icon-btn" data-tdel title="Delete">${icon("trash-2", "sm")}</button>
+    </div>`;
+  }).join("");
+}
+async function tagOp(body, msg) {
+  try { await api("/api/tags/save", body); await loadJournal(); toast(msg); }
+  catch (err) { toast(err.message); }
+}
+$("view").addEventListener("click", e => {
+  const row = e.target.closest(".trow"); if (!row) return;
+  const key = row.dataset.key, label = tagLabel(key), n = tagUse(key);
+  if (e.target.closest("[data-tren]")) {
+    const ft = row.querySelector(".ft");
+    ft.innerHTML = `<input class="in" value="${esc(label)}" aria-label="New name" spellcheck="false">`;
+    const inp = ft.firstElementChild; inp.focus(); inp.select();
+    inp.addEventListener("keydown", ev => {
+      if (ev.key === "Escape") { ev.stopPropagation(); $("tagList").innerHTML = tagListHtml(); }
+      if (ev.key !== "Enter") return;
+      const v = inp.value.trim(), k = normKey(v);
+      if (!k || v === label) { $("tagList").innerHTML = tagListHtml(); return; }
+      if (k !== key && J.tags.some(t => t.key === k)) return toast("That tag exists. Use Merge.");
+      tagOp({ op: "rename", key, label: v }, "Tag renamed.");
+    });
+  }
+  if (e.target.closest("[data-tdel]")) confirmBox("Delete this tag?", `<p class="game">${esc(label)}</p><ul><li>GhostPlay removes it from ${n} game${n === 1 ? "" : "s"}.</li></ul>`,
+    "Delete", () => tagOp({ op: "delete", key }, "Tag deleted."));
+});
+$("view").addEventListener("change", e => {
+  const into = e.target.dataset.tmerge === undefined ? null : e.target.value; if (!into) return;
+  const key = e.target.closest(".trow").dataset.key, n = tagUse(key);
+  e.target.value = "";
+  confirmBox("Merge tags?", `<p class="game">${esc(tagLabel(key))} → ${esc(tagLabel(into))}</p><ul><li>${n} game${n === 1 ? "" : "s"} get${n === 1 ? "s" : ""} “${esc(tagLabel(into))}”.</li><li>The tag “${esc(tagLabel(key))}” goes away.</li></ul>`,
+    "Merge", () => tagOp({ op: "merge", from: key, into }, "Tags merged."));
+});
 
 // ================= settings =================
 let S = null;   // { folders: [{ path, exists, games }], browse }
