@@ -395,7 +395,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .chl { flex: none; width: 40px; height: 144px; display: grid; place-items: center; font-size: 14px; color: var(--muted); }
   .chl.up { color: var(--accent); }
   .chain-card .cap { margin-bottom: 12px; }
-  .tip { max-width: 280px; position: fixed; pointer-events: none; background: var(--tip); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; z-index: 50; display: none; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+  .tip { max-width: 280px; position: fixed; pointer-events: none; background: var(--tip); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; z-index: 200; display: none; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
   .tip b { display: block; font-size: 14px; }
   details.tbl summary { color: var(--muted); font-size: 12px; cursor: pointer; margin-top: 10px; }
 
@@ -483,7 +483,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .modal.jed { width: min(560px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
   .modal.jed h2, .modal.pg h2 { margin-bottom: 12px; }
   .ed-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0 -12px 12px; }
-  .ed-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 12px; align-content: start; padding: 0 12px; }
+  .ed-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 12px; align-content: start; padding: 0 12px 12px; }
   /* Same soft shadow as the update window, when 40 px or more is hidden. */
   .ed-wrap::before, .ed-wrap::after { content: ""; position: absolute; left: 0; right: 0; height: 26px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .15s; }
   .ed-wrap::before { top: 0; background: linear-gradient(color-mix(in srgb, var(--accent) 13%, transparent), transparent); }
@@ -507,7 +507,6 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .dd-menu button .muted { font-size: 12px; }
   .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .chips .chip { padding: 4px 10px; font-size: 13px; }
-  .chips .in { width: 96px; padding: 4px 10px; font-size: 13px; }
   .modal.pg { width: min(380px, calc(100vw - 40px)); }
   .pg-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
   .pg-head h2 { margin: 0; overflow-wrap: anywhere; }
@@ -1436,6 +1435,7 @@ document.addEventListener("mousedown", e => {
 }, true);
 
 // ---------- entry editor ----------
+let edFrom = false;   // "Came from" box is open
 let ed = null;   // the open entry: a copy of the saved one, plus news (new tags)
 const DERIVED = ["minutes", "firstPlayed", "lastPlayed", "news", "origReview", "origStatus"];
 function entryBody(e, over = {}) {
@@ -1452,6 +1452,7 @@ function openEditor(id, preset) {
   const src = J.entries.find(e => e.id === id);
   ed = src ? structuredClone(src) : blankEntry(preset);
   ed.tags ??= []; ed.platforms ??= []; ed.news = {}; ed.origReview = ed.review || ""; ed.origStatus = ed.status;
+  edFrom = !!ed.cameFrom;
   drawEditor();
   const box = $("jBox"); box.hidden = false;
   (src ? box.querySelector(".modal") : $("edName")).focus();
@@ -1480,14 +1481,15 @@ function drawEditor() {
       <div class="fld"><span class="lbl">Rating</span><div id="edHearts"></div></div>
       <div class="fld"><div class="lblrow"><label for="edReview">Review</label>${chip}</div><textarea class="in" id="edReview" data-f="review" rows="3" placeholder="A few words about the game…">${esc(e.review)}</textarea></div>
       <div class="fld"><span class="lbl">Tags</span><div id="edTags"></div></div>
-      <div class="fld"><span class="lbl">Platforms</span><div class="chips" id="edPf">${pfs.map(p => `<button type="button" class="chip ${e.platforms.includes(p) ? "on" : ""}" data-pf="${esc(p)}">${esc(p)}</button>`).join("")}
-        <input class="in" id="edPfOther" placeholder="Other…" autocomplete="off" aria-label="Other platform"></div></div>
+      <div class="fld"><span class="lbl">Platforms</span><div class="chips" id="edPf">${pfs.map(p => `<button type="button" class="chip ${e.platforms.includes(p) ? "on" : ""}" data-pf="${esc(p)}">${esc(p)}</button>`).join("")}</div></div>
       <div class="fgrid">
         ${linked ? "" : `<div class="fld"><label for="edStart">Start</label><input class="in" type="date" id="edStart" data-f="start" value="${esc(e.start || "")}"></div>
         <div class="fld"><label for="edEnd">End</label><input class="in" type="date" id="edEnd" data-f="end" value="${esc(e.end || "")}"></div>`}
         <div class="fld"><label for="edHours">${linked ? "Hours before GhostPlay" : "Hours"}</label><input class="in" type="number" min="0" step="0.5" id="edHours" data-f="hoursBefore" value="${e.hoursBefore ?? ""}"></div>
       </div>
-      <div class="fld"><label for="edFrom">Came from</label><select class="in" id="edFrom" data-f="cameFrom">${opt("", "Nothing", !e.cameFrom)}${others.map(x => opt(x.id, x.name, x.id === e.cameFrom)).join("")}</select></div>
+      <div class="fld"><div style="display: flex; align-items: center; gap: 6px"><label class="check" style="margin:0"><input type="checkbox" data-f="fromOn" ${edFrom ? "checked" : ""}> Another game got me into this one</label>
+        <span class="src-row" data-tip="${esc("<b>Came from</b>Pick the game that made you start this one. Journey → Chains shows the path.")}"><span class="src">${icon("info", "sm")}</span></span></div>
+        ${edFrom ? `<select class="in" id="edFrom" data-f="cameFrom" aria-label="Came from">${opt("", "Pick a game…", !e.cameFrom)}${others.map(x => opt(x.id, x.name, x.id === e.cameFrom)).join("")}</select>` : ""}</div>
     </div></div>
     <div class="btns">${e.id ? `<button class="ghost sp" data-jx="delete">${icon("trash-2", "sm")}Delete</button>` : ""}
       <button class="ghost" data-jx="cancel">Cancel</button><button class="play small" data-jx="save">Save</button></div></div>`;
@@ -1503,6 +1505,7 @@ function drawEditor() {
 $("jBox").addEventListener("input", e => {
   const f = e.target.dataset.f; if (!f || !ed || e.target.tagName === "SELECT") return;
   if (f === "revisit") ed.revisit = e.target.checked;
+  else if (f === "fromOn") { edFrom = e.target.checked; if (!edFrom) ed.cameFrom = null; drawEditor(); }
   else if (f === "hoursBefore") ed.hoursBefore = e.target.value === "" ? null : Math.max(0, +e.target.value);
   else if (f === "start" || f === "end") ed[f] = e.target.value || null;
   else ed[f] = e.target.value;
@@ -1537,11 +1540,6 @@ $("jBox").addEventListener("click", async e => {
 $("jBox").addEventListener("click", e => { if (e.target.closest("[data-jx=cancel]")) closeEditor(); });
 $("jBox").addEventListener("keydown", e => {
   if (e.key === "Escape" && $("removeBox").hidden) closeEditor();
-});
-$("jBox").addEventListener("keydown", e => {
-  if (e.key !== "Enter" || e.target.id !== "edPfOther") return;
-  const p = e.target.value.trim(); e.preventDefault();
-  if (p && !ed.platforms.some(x => x.toLowerCase() === p.toLowerCase())) { ed.platforms.push(p); drawEditor(); $("edPfOther").focus(); }
 });
 async function saveEditor(btn) {
   const e = ed;
