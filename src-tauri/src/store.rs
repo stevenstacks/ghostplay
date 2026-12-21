@@ -169,6 +169,24 @@ pub struct Entry {
     pub other: Map<String, Value>,
 }
 
+impl Entry {
+    /// The Steam app ID, only for a game from the Steam library.
+    /// A folder game can share the ID (cover search), but Steam does not run it.
+    pub fn steam_id(&self, cfg: &Config) -> Option<String> {
+        self.app_id.clone().filter(|id| self.is_from_steam() && cfg.steam_games.contains(id))
+    }
+    /// No folder: a played Steam game added from the journal.
+    pub fn is_from_steam(&self) -> bool {
+        self.folder.as_deref().is_none_or(in_steam_library)
+    }
+}
+
+/// Steam puts every game in "<library>/steamapps/common/<game>".
+pub fn in_steam_library(folder: &str) -> bool {
+    let parts: Vec<String> = folder.split(['/', '\\']).map(str::to_lowercase).collect();
+    parts.windows(2).any(|w| w[0] == "steamapps" && w[1] == "common")
+}
+
 pub type Registry = BTreeMap<String, Entry>;
 
 // ---------------------------------------------------------------- userdata.json
@@ -300,5 +318,18 @@ pub fn log(dir: &Path, msg: &str) {
     }
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(f, "{}  {}", fmt_time(chrono::Local::now().naive_local()), msg);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_steam_library_folders() {
+        assert!(in_steam_library(r"D:\SteamLibrary\steamapps\common\Game"));
+        assert!(in_steam_library("/Users/a/Library/Application Support/Steam/SteamApps/common/Game"));
+        assert!(!in_steam_library(r"D:\Games\Game"));
+        assert!(!in_steam_library(r"D:\Games\steamapps"));
     }
 }

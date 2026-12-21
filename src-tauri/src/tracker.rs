@@ -188,7 +188,7 @@ fn steam_sync(sh: &Shared, core: &mut Core, sessions: &[Session]) -> bool {
     let ids: Vec<(String, String)> = core
         .reg
         .iter()
-        .filter_map(|(n, e)| e.app_id.clone().filter(|id| core.cfg.steam_games.contains(id)).map(|id| (n.clone(), id)))
+        .filter_map(|(n, e)| e.steam_id(&core.cfg).map(|id| (n.clone(), id)))
         .collect();
     for (name, id) in ids {
         // A running game: Steam writes its time only at the end.
@@ -398,7 +398,7 @@ fn build_data(dir: &Path, core: &Core, user: &UserData, sessions: &[Session]) ->
         minutes += core.cfg.manual_hours.get(n).copied().unwrap_or(0.0) * 60.0;
         let g = core.games.iter().find(|g| &g.name == n);
         let r = core.reg.get(n);
-        let steam_id = r.and_then(|r| r.app_id.clone()).filter(|id| core.cfg.steam_games.contains(id));
+        let steam_id = r.and_then(|r| r.steam_id(&core.cfg));
         let steam_before = r.and_then(|r| r.steam_before).filter(|_| steam_id.is_some());
         minutes += steam_before.unwrap_or(0.0);
         // Steam's last-played date counts too, for play outside GhostPlay.
@@ -529,7 +529,7 @@ fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSe
     for (name, e) in reg.iter_mut() {
         // Cover: once per tracker start. A new app ID in coverAppIds replaces the old cover.
         // Steam games: their own app ID, never a name search (it can find another game).
-        let want = cfg.cover_app_id(name).or_else(|| e.app_id.clone().filter(|id| cfg.steam_games.contains(id)));
+        let want = cfg.cover_app_id(name).or_else(|| e.steam_id(cfg));
         let missing_file = e.cover.as_ref().map(|c| !dir.join(c).exists()).unwrap_or(true);
         let wrong = want.as_ref().is_some_and(|w| e.app_id.as_ref() != Some(w) || e.cover.as_deref() != Some(format!("covers/{w}.jpg").as_str()));
         let need = missing_file || wrong;
@@ -914,5 +914,37 @@ mod tests {
         fake_steam(&steam, 213);
         steam_sync(&sh, &mut core, &all);
         assert_eq!(read_sessions(&dir.join("sessions.csv")).len(), 1);
+    }
+
+    #[test]
+    fn folder_copy_with_same_app_id_is_not_steam() {
+        let dir = std::env::temp_dir().join("ghostplay-test-steam-copy");
+        let _ = fs::remove_dir_all(&dir);
+        let steam = dir.join("Steam");
+        fake_steam(&steam, 100);
+        let mut core = core_with(&["Old copy", "Steam copy"], &["Steam copy"]);
+        // The cover search gave the folder copy the same app ID.
+        for (n, f) in [("Old copy", "D:/Games/Old copy"), ("Steam copy", "C:/Steam/steamapps/common/Game")] {
+            let e = core.reg.get_mut(n).unwrap();
+            e.app_id = Some("10".into());
+            e.folder = Some(f.into());
+        }
+        core.cfg.steam_games = vec!["10".into()];
+        core.cfg.steam_path = steam.to_string_lossy().to_string();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let sh = Shared { dir: dir.clone(), core: Mutex::new(core_with(&[], &[])), wake: Mutex::new(tx) };
+
+        steam_sync(&sh, &mut core, &[]);
+        fake_steam(&steam, 160);
+        steam_sync(&sh, &mut core, &[]);
+        assert_eq!(core.reg["Old copy"].steam_before, None);
+        assert_eq!(core.reg["Steam copy"].steam_before, Some(100.0));
+        let saved = read_sessions(&dir.join("sessions.csv"));
+        assert_eq!(saved.iter().map(|s| s.game.as_str()).collect::<Vec<_>>(), ["Steam copy"]);
+
+        let (data, _) = build_data(&dir, &core, &UserData::new(), &saved);
+        let steam_of = |n: &str| data["games"].as_array().unwrap().iter().find(|g| g["name"] == n).unwrap()["steam"].clone();
+        assert_eq!(steam_of("Old copy"), Value::Null);
+        assert_eq!(steam_of("Steam copy"), "10");
     }
 }
