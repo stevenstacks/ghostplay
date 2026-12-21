@@ -420,7 +420,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .implist .nm { flex: 1; }
   .implist { padding-top: 8px; padding-bottom: 8px; margin-bottom: 14px; }
   .implist .check { margin: 0; padding: 6px 0; }
-  .mglist { margin-top: 10px; }
+  .mglist { margin-top: 14px; }
   .newc { color: var(--accent2); }
   .confirm .warn b { color: inherit; }
   .modal .sub { color: var(--muted); margin: 0 0 14px; }
@@ -995,7 +995,7 @@ function detail(g) {
                 ${g.customHero ? `<button data-act="art-hero-reset">Reset banner</button>` : ""}
                 <hr>
                 <button data-act="hide">${g.hidden ? "Show in library" : "Hide from library"}</button>
-                ${g.playing ? "" : `<hr>${g.installed ? `<button data-act="uninstall" class="danger">Uninstall</button>` : `<button data-act="merge" class="danger">Merge into…</button>`}
+                ${g.playing ? "" : `<hr>${g.installed ? `<button data-act="uninstall" class="danger">Uninstall</button>` : `<button data-act="merge">Merge into…</button>`}
                   ${!g.installed || g.steam ? `<button data-act="remove" class="danger">Remove from library</button>` : ""}`}
               </div>` : ""}</span></div>
           <div class="stats">
