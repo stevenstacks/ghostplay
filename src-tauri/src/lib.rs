@@ -1,4 +1,5 @@
 mod journal;
+mod merge;
 mod steam;
 mod steamlib;
 mod store;
@@ -301,6 +302,7 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             let ids: Vec<String> = body["ids"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
             let shown: Vec<String> = body["shown"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
             let mut cfg = sh.core.lock().unwrap().cfg.clone();
+            let new_ids: Vec<String> = ids.iter().filter(|id| !cfg.steam_games.contains(id)).cloned().collect();
             for id in &shown {
                 let pick = ids.contains(id);
                 cfg.steam_skipped.retain(|x| x != id);
@@ -312,8 +314,23 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
             }
             save_config(&sh, cfg)?;
             log(&sh.dir, &format!("Steam import: {} games", ids.len()));
+            // Add the games now: a merge can follow at once.
+            let suggestions = {
+                let mut core = sh.core.lock().unwrap();
+                core.games = tracker::game_list(&core.cfg);
+                let games = core.games.clone();
+                if tracker::add_new_games(&sh.dir, &mut core.reg, &games) {
+                    write_json(&sh.file("games.json"), &core.reg).map_err(|e| e.to_string())?;
+                }
+                sh.rebuild(&mut core);
+                let sessions = store::read_sessions(&sh.file("sessions.csv"));
+                let journal_games = journal::linked_games(&sh.file("journal.json"));
+                merge::suggestions(&core, &sessions, &sh.user_data(), &journal_games, &new_ids)
+            };
             sh.wake();
-            return Ok(settings_json(&app, &sh));
+            let mut answer = settings_json(&app, &sh);
+            answer["mergeSuggestions"] = json!(suggestions);
+            return Ok(answer);
         }
         "/api/update-setting" => {
             let mut cfg = sh.core.lock().unwrap().cfg.clone();
@@ -510,6 +527,13 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
                 core.cfg = cfg;
             }
             log(&sh.dir, &format!("Removed from library: {name} ({} sessions deleted)", all.len() - keep.len()));
+            sh.rebuild(&mut core);
+            Ok(core.data.clone())
+        }
+        "/api/merge" => {
+            let into = body["into"].as_str().unwrap_or("");
+            let mut core = sh.core.lock().unwrap();
+            merge::apply(&sh, &mut core, &name, into)?;
             sh.rebuild(&mut core);
             Ok(core.data.clone())
         }
