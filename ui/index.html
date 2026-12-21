@@ -420,6 +420,7 @@ if (!["slime","halloween","witchcraft"].includes(document.documentElement.datase
   .implist .nm { flex: 1; }
   .implist { padding-top: 8px; padding-bottom: 8px; margin-bottom: 14px; }
   .implist .check { margin: 0; padding: 6px 0; }
+  .mglist { margin-top: 14px; }
   .newc { color: var(--accent2); }
   .confirm .warn b { color: inherit; }
   .modal .sub { color: var(--muted); margin: 0 0 14px; }
@@ -812,6 +813,66 @@ function askUninstall(g) {
     "Uninstall", async () => { L = await api("/api/uninstall", { name: g.name }); render(); toast(g.name + (g.uninstaller ? " uninstalled." : " moved to the Recycle Bin.")); });
 }
 
+// ================= merge =================
+// Move one game's data into a game the user picks.
+function askMerge(g) {
+  const list = L.games.filter(x => x.name !== g.name && !x.playing).sort((a, b) => a.name.localeCompare(b.name));
+  const same = x => g.appId && x.appId === g.appId;
+  const pre = list.find(x => same(x) && x.steam) || list.find(same);
+  const box = $("removeBox");
+  box.innerHTML = `<div class="modal confirm" role="dialog" aria-modal="true" aria-labelledby="mgTitle">
+    <h2 id="mgTitle">Merge into…</h2><p class="game">${esc(g.name)}</p>
+    <p class="sub">Play history, status and journal move to the game you pick. This game then leaves the library.</p>
+    <div class="sbox">${icon("search", "sm")}<input class="in" type="text" placeholder="Search games" aria-label="Search games" autocomplete="off" spellcheck="false"></div>
+    <div class="implist mglist">${list.map(x => `<label class="check"><input type="radio" name="mergeInto" value="${esc(x.name)}" ${x === pre ? "checked" : ""}>
+      <span class="nm">${esc(x.name)}</span>${x.steam ? steamMark() : ""}</label>`).join("")}</div>
+    <div class="btns"><button class="ghost" data-rm="no">Cancel</button><button class="play small" data-rm="yes" ${pre ? "" : "disabled"}>Merge</button></div></div>`;
+  box.hidden = false;
+  const search = box.querySelector(".sbox input"), yes = box.querySelector('[data-rm="yes"]');
+  search.oninput = () => {
+    const q = search.value.trim().toLowerCase();
+    box.querySelectorAll(".mglist label").forEach(l => l.hidden = !l.querySelector("input").value.toLowerCase().includes(q));
+  };
+  box.querySelector(".mglist").onchange = () => yes.disabled = false;
+  box.querySelector(".modal").onkeydown = e => { if (e.key === "Escape") box.hidden = true; };
+  search.focus();
+  box.querySelector("input:checked")?.scrollIntoView({ block: "nearest" });
+  box.onclick = async e => {
+    const b = e.target.closest("[data-rm]");
+    if (!b && e.target !== box) return;
+    if (b?.dataset.rm !== "yes") { box.hidden = true; return; }
+    const into = box.querySelector("input:checked").value;
+    b.disabled = true;
+    try {
+      L = await api("/api/merge", { name: g.name, into });
+      box.hidden = true; openGame(into); toast("History moved to " + into);
+    } catch (err) { toast("Error: " + err.message); b.disabled = false; }
+  };
+}
+// After a Steam import: offer to move old copies. Nothing moves without a click.
+function askMoveHistory(pairs) {
+  const box = $("removeBox");
+  box.innerHTML = `<div class="modal confirm" role="dialog" aria-modal="true" aria-labelledby="mvTitle">
+    <h2 id="mvTitle">Move play history?</h2>
+    <p class="sub">These games look like older copies of your Steam games.</p>
+    <div class="implist">${pairs.map((p, i) => `<label class="check"><input type="checkbox" value="${i}" checked>
+      <span class="nm">${esc(p.from)} → ${esc(p.into)}</span></label>`).join("")}</div>
+    <div class="btns"><button class="ghost" data-rm="no">Not now</button><button class="play small" data-rm="yes">Merge</button></div></div>`;
+  box.hidden = false;
+  box.onclick = async e => {
+    const b = e.target.closest("[data-rm]");
+    if (!b && e.target !== box) return;
+    if (b?.dataset.rm !== "yes") { box.hidden = true; return; }
+    const picked = [...box.querySelectorAll("input:checked")].map(i => pairs[i.value]);
+    b.disabled = true;
+    try {
+      for (const p of picked) L = await api("/api/merge", { name: p.from, into: p.into });
+      if (picked.length) toast(picked.length === 1 ? "History moved to " + picked[0].into : `History of ${picked.length} games moved.`);
+    } catch (err) { toast("Error: " + err.message); }
+    box.hidden = true; render();
+  };
+}
+
 // ================= render =================
 function render() {
   if (!L) return;
@@ -934,7 +995,7 @@ function detail(g) {
                 ${g.customHero ? `<button data-act="art-hero-reset">Reset banner</button>` : ""}
                 <hr>
                 <button data-act="hide">${g.hidden ? "Show in library" : "Hide from library"}</button>
-                ${g.playing ? "" : `<hr>${g.installed ? `<button data-act="uninstall" class="danger">Uninstall</button>` : ""}
+                ${g.playing ? "" : `<hr>${g.installed ? `<button data-act="uninstall" class="danger">Uninstall</button>` : `<button data-act="merge">Merge into…</button>`}
                   ${!g.installed || g.steam ? `<button data-act="remove" class="danger">Remove from library</button>` : ""}`}
               </div>` : ""}</span></div>
           <div class="stats">
@@ -1854,6 +1915,7 @@ function steamImport() {
       S = await api("/api/steam-import", { ids, shown: all.map(x => x.appId) });
       box.hidden = true; render();
       toast(ids.length ? `Importing ${ids.length} game${ids.length === 1 ? "" : "s"}. Covers come in a moment.` : "No games imported.");
+      if (S.mergeSuggestions?.length) askMoveHistory(S.mergeSuggestions);
     } catch (err) { toast("Error: " + err.message); b.disabled = false; }
   };
 }
@@ -1966,6 +2028,7 @@ $("view").addEventListener("click", async e => {
       toast(g.hidden ? `${g.name} is hidden. Use "Show hidden" to find it again.` : `${g.name} is back in the library.`);
     }
     if (b.dataset.act === "remove") { artMenuOpen = false; render(); askRemove(g); }
+    if (b.dataset.act === "merge") { artMenuOpen = false; render(); askMerge(g); }
     if (b.dataset.act === "uninstall") { artMenuOpen = false; render(); askUninstall(g); }
     if (b.dataset.act === "set-playing") changeStatus(g.name, "Playing");
     if (b.dataset.act === "hint-x") { ui.noPlayHint = [...(ui.noPlayHint || []), g.name]; saveUi(); render(); }

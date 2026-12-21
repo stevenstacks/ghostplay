@@ -427,6 +427,7 @@ fn build_data(dir: &Path, core: &Core, user: &UserData, sessions: &[Session]) ->
             "canLaunch": can_launch,
             "uninstaller": steam_id.is_none() && g.is_some_and(|g| find_uninstaller(&g.folder).is_some()),
             "steam": steam_id,
+            "appId": r.and_then(|r| r.app_id.clone()),
             "steamBefore": steam_before,
             "minutes": (minutes * 10.0).round() / 10.0,
             // The Steam total shows as one row in the history, so it counts as one.
@@ -447,7 +448,7 @@ fn build_data(dir: &Path, core: &Core, user: &UserData, sessions: &[Session]) ->
 }
 
 /// Add new games to games.json and keep folders up to date (no network).
-fn add_new_games(dir: &Path, reg: &mut Registry, games: &[Game]) -> bool {
+pub fn add_new_games(dir: &Path, reg: &mut Registry, games: &[Game]) -> bool {
     let mut changed = false;
     for g in games {
         match reg.get_mut(&g.name) {
@@ -603,6 +604,17 @@ fn fill_missing(dir: &Path, reg: &mut Registry, cfg: &Config, tried: &mut HashSe
     changed
 }
 
+/// Take fetched details. The Steam counts may be newer.
+fn take_details(slot: &mut Entry, mut e: Entry) {
+    e.steam_minutes = slot.steam_minutes;
+    e.steam_before = slot.steam_before;
+    e.steam_last = slot.steam_last.take();
+    e.steam_synced = slot.steam_synced.take();
+    e.steam_counted = slot.steam_counted;
+    e.steam_counted_n = slot.steam_counted_n;
+    *slot = e;
+}
+
 /// One check: new games, running games, sessions. Then fill in covers and details.
 fn tick(app: &AppHandle, sh: &Shared, sys: &mut System, tried: &mut HashSet<String>) {
     let dir = sh.dir.clone();
@@ -681,7 +693,7 @@ fn tick(app: &AppHandle, sh: &Shared, sys: &mut System, tried: &mut HashSet<Stri
         // Take the fetched details. Skip games removed meanwhile.
         for (name, e) in reg {
             if let Some(slot) = core.reg.get_mut(&name) {
-                *slot = e;
+                take_details(slot, e);
             }
         }
         let _ = write_json(&sh.file("games.json"), &core.reg);
@@ -914,6 +926,41 @@ mod tests {
         fake_steam(&steam, 213);
         steam_sync(&sh, &mut core, &all);
         assert_eq!(read_sessions(&dir.join("sessions.csv")).len(), 1);
+    }
+
+    #[test]
+    fn steam_sync_after_a_merge_counts_right() {
+        let dir = std::env::temp_dir().join("ghostplay-test-steam-merge");
+        let _ = fs::remove_dir_all(&dir);
+        let steam = dir.join("Steam");
+        fake_steam(&steam, 100);
+        let mut core = core_with(&["Old", "Game"], &["Game"]);
+        core.reg.get_mut("Old").unwrap().folder = Some("D:/Games/Old".into());
+        core.reg.get_mut("Game").unwrap().app_id = Some("10".into());
+        core.cfg.steam_games = vec!["10".into()];
+        core.cfg.steam_path = steam.to_string_lossy().to_string();
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let sh = Shared { dir: dir.clone(), core: Mutex::new(core_with(&[], &[])), wake: Mutex::new(tx) };
+        steam_sync(&sh, &mut core, &[]);
+        let row = |source: &str| Session { game: "Old".into(), start: "2999-01-01T10:00:00".into(), end: "2999-01-01T12:00:00".into(), minutes: 120.0, source: source.into() };
+        write_sessions(&dir.join("sessions.csv"), &[row(""), row("steam")]).unwrap();
+
+        crate::merge::apply(&sh, &mut core, "Old", "Game").unwrap();
+        let saved = || read_sessions(&dir.join("sessions.csv"));
+        steam_sync(&sh, &mut core, &saved());
+        assert_eq!(saved().len(), 1);
+
+        // Unseen Steam play must still show in full.
+        fake_steam(&steam, 130);
+        steam_sync(&sh, &mut core, &saved());
+        assert_eq!(saved().iter().map(|s| s.minutes).collect::<Vec<_>>(), [120.0, 30.0]);
+    }
+
+    #[test]
+    fn fetched_details_keep_steam_counts() {
+        let mut slot = Entry { steam_counted: Some(80.0), ..Default::default() };
+        take_details(&mut slot, Entry { cover: Some("covers/10.jpg".into()), steam_counted: Some(20.0), ..Default::default() });
+        assert_eq!((slot.cover.as_deref(), slot.steam_counted), (Some("covers/10.jpg"), Some(80.0)));
     }
 
     #[test]

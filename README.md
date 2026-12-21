@@ -26,6 +26,7 @@ GhostPlay is a small desktop app for Windows and macOS, made with [Tauri](https:
 - Runs in the tray (menu bar on macOS) and starts when you sign in
 - Uninstalled games keep their history; hide any game you do not want to see
 - **Uninstall** a game (the folder goes to the Recycle Bin) or **remove** it from the library
+- **Merge** an uninstalled game into another game, for example an old copy into the Steam copy: play history, status, journal and settings move over. GhostPlay first copies your data files to `backup/merge-<time>/`
 - **Steam import**: pick which installed Steam games to show, and start them through Steam (see [Steam games](#steam-games))
 
 ## Install
