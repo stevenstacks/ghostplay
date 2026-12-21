@@ -342,7 +342,7 @@ async fn api(app: AppHandle, sh: State<'_, Arc<Shared>>, path: String, body: Opt
         }
         let e = core.reg.get(&name).cloned().unwrap_or_default();
         let folder = core.games.iter().find(|g| g.name == name).map(|g| g.folder.clone()).or(e.folder.clone());
-        let steam_id = e.app_id.clone().filter(|id| core.cfg.steam_games.contains(id));
+        let steam_id = e.steam_id(&core.cfg);
         (e, folder, core.cfg.launch_exe.get(&name).cloned(), core.cfg.launch_args.get(&name).cloned(), steam_id)
     };
     match path.as_str() {

@@ -370,7 +370,7 @@ pub fn add_steam_game(reg: &mut crate::store::Registry, cfg: &mut Config, id: &s
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) || name.is_empty() {
         return Err("Bad Steam game".into());
     }
-    let have = reg.iter().find(|(_, e)| e.app_id.as_deref() == Some(id)).map(|(n, _)| n.clone());
+    let have = reg.iter().find(|(_, e)| e.app_id.as_deref() == Some(id) && e.is_from_steam()).map(|(n, _)| n.clone());
     let game = match have {
         Some(n) => n,
         None if reg.contains_key(name) => return Err("A library game has this name".into()),
@@ -611,6 +611,9 @@ mod tests {
         assert_eq!((reg.len(), cfg.steam_games.len()), (1, 1));
         // A name clash with another game, and bad ids, fail.
         assert!(add_steam_game(&mut reg, &mut cfg, "99", "Bully", "t").is_err());
+        // A folder copy with the same app ID is not the Steam game.
+        reg.insert("Bully copy".into(), crate::store::Entry { app_id: Some("13".into()), folder: Some("D:/Games/Bully copy".into()), ..Default::default() });
+        assert_eq!(add_steam_game(&mut reg, &mut cfg, "13", "Bully Steam", "t").unwrap(), "Bully Steam");
         assert!(add_steam_game(&mut reg, &mut cfg, "../x", "X", "t").is_err());
     }
 }
